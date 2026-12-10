@@ -5,6 +5,7 @@ import Equipos from './pages/Equipos'
 import ParteDiario from './pages/ParteDiario'
 import Administracion from './pages/Administracion'
 import Dashboard from './pages/Dashboard'
+import Vehiculos from './pages/Vehiculos'
 import { PermisosContext, ROLES } from './permisos'
 
 const SECCIONES = [
@@ -12,6 +13,7 @@ const SECCIONES = [
   { id: 'parte', label: 'Parte diario' },
   { id: 'stock', label: 'Stock cañería' },
   { id: 'equipos', label: 'Herramientas' },
+  { id: 'vehiculos', label: 'Vehículos' },
   { id: 'admin', label: 'Administración' },
 ]
 
@@ -45,6 +47,18 @@ export default function App() {
   useEffect(() => {
     cargarPerfil()
   }, [cargarPerfil])
+
+  // ¿Puede editar y bajar el Excel del check list de vehículos?
+  const [esGestorChecklist, setEsGestorChecklist] = useState(false)
+  const emailUsuario = session?.user?.email
+  useEffect(() => {
+    if (!emailUsuario) return setEsGestorChecklist(false)
+    supabase
+      .from('gestores_checklist')
+      .select('email')
+      .ilike('email', emailUsuario)
+      .then(({ data }) => setEsGestorChecklist(Boolean(data?.length)))
+  }, [emailUsuario])
 
   // Aviso para los editores: cuentas nuevas esperando aprobación
   const [pendientes, setPendientes] = useState(0)
@@ -81,7 +95,7 @@ export default function App() {
   const puedeCargarPartes = puedeEditar || perfil.rol === 'jefe_obra'
 
   return (
-    <PermisosContext.Provider value={{ puedeEditar, puedeCargarPartes, rol: perfil.rol, userId }}>
+    <PermisosContext.Provider value={{ puedeEditar, puedeCargarPartes, esGestorChecklist, rol: perfil.rol, userId }}>
     <div className={`app ${menuAbierto ? 'menu-abierto' : ''}`}>
       <header className="top-movil">
         <button className="logo-btn" onClick={() => ir('inicio')} aria-label="Ir al resumen">
@@ -124,6 +138,7 @@ export default function App() {
         {seccion === 'stock' && <Stock usuario={usuario} />}
         {seccion === 'equipos' && <Equipos />}
         {seccion === 'parte' && <ParteDiario usuario={usuario} />}
+        {seccion === 'vehiculos' && <Vehiculos usuario={usuario} />}
         {seccion === 'admin' && <Administracion />}
       </main>
     </div>

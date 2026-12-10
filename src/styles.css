@@ -310,3 +310,38 @@ td.celda-edicion .form-grid { margin: 0; }
   td.celda-edicion { display: block; padding: 0; }
   td.celda-edicion::before { content: none; }
 }
+
+/* ---------- Check list de vehículos ---------- */
+.leyenda { margin: 18px 0 4px; }
+.nn { display: inline-block; font-size: 10.5px; font-weight: 800; letter-spacing: .4px; color: #fff; background: var(--rojo); border-radius: 4px; padding: 1px 5px; vertical-align: 1px; }
+.cl-seccion h4 { margin-top: 22px; }
+.cl-item { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--borde); border-radius: 6px; }
+.cl-item.falla { background: #fdf3e6; }
+.cl-nombre { font-size: 14.5px; }
+.cl-opciones { display: inline-grid; grid-auto-flow: column; gap: 4px; }
+.op { font: inherit; font-size: 13px; font-weight: 700; padding: 7px 10px; min-width: 70px; border-radius: 8px; border: 1.5px solid var(--borde); background: #fff; color: var(--muted); cursor: pointer; }
+.op.b.on { background: #e9f7ef; border-color: var(--verde); color: var(--verde); }
+.op.r.on { background: #fff4dc; border-color: #d69a00; color: #8a5a00; }
+.op.m.on { background: #fdecea; border-color: var(--rojo); color: var(--rojo); }
+.op.na.on { background: #eef1f4; border-color: #8795a3; color: #3d4a57; }
+.lbl { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+.check.afirmo { margin-top: 18px; align-items: flex-start; }
+.check.afirmo input { margin-top: 2px; }
+.cl-pie { display: grid; gap: 8px; }
+.alerta-nn { background: #fdecea; border: 1.5px solid var(--rojo); color: #8e2a20; border-radius: 8px; padding: 10px 12px; font-size: 14px; margin-bottom: 8px; }
+.alerta-nov { background: #fff4dc; border: 1px solid #e0b24a; color: #6b4600; border-radius: 8px; padding: 8px 12px; font-size: 13.5px; }
+.cl-ver { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 24px; }
+.cl-ver ul { list-style: none; margin: 0; padding: 0; }
+.cl-ver li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--borde); font-size: 14px; }
+.chip { font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 99px; white-space: nowrap; }
+.chip.b { background: #e9f7ef; color: var(--verde); }
+.chip.r { background: #fff4dc; color: #8a5a00; }
+.chip.m { background: #fdecea; color: var(--rojo); }
+.chip.na { background: #eef1f4; color: #3d4a57; }
+.check.gestor { border: 0; padding: 0; }
+.check.gestor span { font-size: 13px; }
+@media (max-width: 760px) {
+  .cl-item { grid-template-columns: 1fr; gap: 6px; padding: 10px 4px; }
+  .cl-opciones { grid-auto-flow: unset; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); width: 100%; }
+  .op { min-width: 0; padding: 9px 4px; }
+}

@@ -6,7 +6,7 @@ export const ROLES = {
   pendiente: 'Pendiente',
 }
 
-export const PermisosContext = createContext({ puedeEditar: true, puedeCargarPartes: true, rol: 'editor', userId: null })
+export const PermisosContext = createContext({ puedeEditar: true, puedeCargarPartes: true, esGestorChecklist: false, rol: 'editor', userId: null })
 export const usePermisos = () => useContext(PermisosContext)
 export const usePuedeEditar = () => useContext(PermisosContext).puedeEditar
 export const usePuedeCargarPartes = () => useContext(PermisosContext).puedeCargarPartes

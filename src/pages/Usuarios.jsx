@@ -8,6 +8,7 @@ export default function Usuarios() {
   const [cargando, setCargando] = useState(true)
   const [msg, setMsg] = useState(null)
   const [guardando, setGuardando] = useState(null)
+  const [gestores, setGestores] = useState(null) // emails que gestionan el check list de vehículos
 
   async function cargar() {
     setCargando(true)
@@ -19,7 +20,24 @@ export default function Usuarios() {
 
   useEffect(() => {
     cargar()
+    supabase
+      .from('gestores_checklist')
+      .select('email')
+      .then(({ data, error }) => setGestores(error ? null : (data || []).map((g) => g.email.toLowerCase())))
   }, [])
+
+  const esGestor = (p) => gestores?.includes((p.email || '').toLowerCase())
+  async function cambiarGestor(p) {
+    const email = (p.email || '').toLowerCase()
+    setGuardando(p.id)
+    setMsg(null)
+    const { error } = esGestor(p)
+      ? await supabase.from('gestores_checklist').delete().ilike('email', email)
+      : await supabase.from('gestores_checklist').insert({ email })
+    setGuardando(null)
+    if (error) return setMsg(error.message)
+    setGestores((g) => (esGestor(p) ? g.filter((x) => x !== email) : [...g, email]))
+  }
 
   async function cambiar(p, cambios) {
     setGuardando(p.id)
@@ -48,7 +66,7 @@ export default function Usuarios() {
       <p className="muted small" style={{ marginTop: 0 }}>
         <strong>Puede editar todo:</strong> carga, modifica y borra cualquier dato. <strong>Jefe de obra:</strong> carga
         partes diarios con sus fotos y ve el resto sin modificarlo. <strong>Sin acceso:</strong> cuentas nuevas creadas
-        desde la pantalla de ingreso, que todavía no ven nada hasta que las apruebes.
+        desde la pantalla de ingreso, que todavía no ven nada hasta que las apruebes. <strong>Check list vehículos:</strong> quién puede editar, borrar y bajar el Excel de los check lists (cargarlos pueden todos).
       </p>
       {pendientes.length > 0 && (
         <p className="aviso">
@@ -67,6 +85,7 @@ export default function Usuarios() {
                 <th>Email</th>
                 <th>Nombre</th>
                 <th>Permiso</th>
+                {gestores && <th title="Puede editar, borrar y bajar el Excel del check list de vehículos">Check list vehículos</th>}
               </tr>
             </thead>
             <tbody>
@@ -113,6 +132,14 @@ export default function Usuarios() {
                       </button>
                     </div>
                   </td>
+                  {gestores && (
+                    <td data-label="Check list vehículos">
+                      <label className="check gestor">
+                        <input type="checkbox" checked={esGestor(p)} disabled={guardando === p.id} onChange={() => cambiarGestor(p)} />
+                        <span>Edita y baja Excel</span>
+                      </label>
+                    </td>
+                  )}
                 </tr>
               ))}
             </tbody>
