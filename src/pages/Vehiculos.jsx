@@ -4,6 +4,7 @@ import { supabase } from '../supabase'
 import { usePermisos } from '../permisos'
 import { ESTADOS, ITEMS, SECCIONES_CL, fallasNN, novedades, respuestasIniciales } from '../checklist'
 import { exportarExcel, fmtFecha, hoy, nombreCompleto, useRows } from '../util'
+import { descargarPlanillaChecklist } from '../planillaChecklist'
 
 const ahora = () => {
   const d = new Date()
@@ -179,6 +180,13 @@ function ListaChecklists({ datos, onNuevo, onVer, onEditar }) {
                       </button>
                       {esGestorChecklist && (
                         <>
+                          <button
+                            className="btn small ghost"
+                            title="Descargar en el formato de la planilla R-2024 - 5.3"
+                            onClick={() => descargarPlanillaChecklist(c, equipo(c.equipo_id)?.nombre).catch((e) => setMsg(e.message))}
+                          >
+                            ⬇ Planilla
+                          </button>
                           <button className="btn small ghost" onClick={() => onEditar(c)}>
                             Editar
                           </button>
@@ -478,6 +486,16 @@ function FormChecklist({ datos, usuario, inicial, onListo }) {
 function VerChecklist({ id, datos, onVolver, onEditar }) {
   const { esGestorChecklist } = usePermisos()
   const [c, setC] = useState(null)
+  const [bajando, setBajando] = useState(false)
+  async function bajar() {
+    setBajando(true)
+    try {
+      await descargarPlanillaChecklist(c, datos.equipos.rows.find((e) => e.id === c.equipo_id)?.nombre)
+    } catch (e) {
+      window.alert('No se pudo generar la planilla: ' + e.message)
+    }
+    setBajando(false)
+  }
   useEffect(() => {
     supabase
       .from('checklists_vehiculos')
@@ -498,9 +516,14 @@ function VerChecklist({ id, datos, onVolver, onEditar }) {
         </h3>
         <div className="row-gap">
           {esGestorChecklist && (
-            <button className="btn" onClick={() => onEditar(c)}>
-              Editar
-            </button>
+            <>
+              <button className="btn" disabled={bajando} onClick={bajar}>
+                {bajando ? 'Generando…' : '⬇ Planilla Excel'}
+              </button>
+              <button className="btn" onClick={() => onEditar(c)}>
+                Editar
+              </button>
+            </>
           )}
           <button className="btn ghost" onClick={onVolver}>
             ← Volver
