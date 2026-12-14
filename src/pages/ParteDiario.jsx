@@ -12,8 +12,37 @@ const TIPOS_FOTO = {
 
 const inicioMes = () => hoy().slice(0, 8) + '01'
 
+/** Manda el aviso por mail a los editores. Si falla, el parte igual queda guardado. */
+async function notificarEditores(parteId) {
+  try {
+    const { data } = await supabase.auth.getSession()
+    const token = data.session?.access_token
+    if (!token) return
+    const ctrl = new AbortController()
+    const t = setTimeout(() => ctrl.abort(), 15000)
+    const r = await fetch('/api/notificar-parte', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ parte_id: parteId }),
+      signal: ctrl.signal,
+    })
+    clearTimeout(t)
+    const res = await r.json().catch(() => ({}))
+    if (!res.enviado) console.warn('Aviso por mail no enviado:', res.motivo || res.error || r.status)
+  } catch (e) {
+    console.warn('Aviso por mail no enviado:', e.message)
+  }
+}
+
 export default function ParteDiario({ usuario }) {
-  const [modo, setModo] = useState({ tipo: 'lista' })
+  // Un link del mail (?parte=123) abre directamente ese parte
+  const [modo, setModo] = useState(() => {
+    const id = Number(new URLSearchParams(window.location.search).get('parte'))
+    return id ? { tipo: 'ver', id } : { tipo: 'lista' }
+  })
+  useEffect(() => {
+    if (modo.tipo !== 'ver' && window.location.search.includes('parte=')) window.history.replaceState(null, '', window.location.pathname)
+  }, [modo])
   const datos = {
     centros: useRows('centros_costo', { order: 'codigo' }),
     equipos: useRows('equipos', { order: 'nombre' }),
@@ -293,6 +322,8 @@ function NuevoParte({ datos, usuario, onListo }) {
       }
       await supabase.from('parte_fotos').insert({ parte_id: parte.id, tipo, path })
     }
+    setEstado('Avisando a los administradores…')
+    await notificarEditores(parte.id)
     setEstado(null)
     if (fallos.length) window.alert(`El parte se guardó, pero no se pudieron subir: ${fallos.join(', ')}`)
     onListo()

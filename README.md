@@ -27,3 +27,12 @@ cp .env.example .env.local   # completar las claves
 npm install
 npm run dev
 ```
+
+## Aviso por mail de partes diarios
+
+Cada parte nuevo se avisa por mail a los usuarios con permiso **Puede editar todo** (menos al que lo cargó).
+Lo envía la función `api/notificar-parte.js` de Vercel, desde una cuenta de Gmail / Google Workspace.
+En Vercel → Settings → Environment Variables:
+
+- `GMAIL_USER` = la cuenta que envía (ej.: avisos@thdargentina.com.ar)
+- `GMAIL_APP_PASSWORD` = contraseña de aplicación de esa cuenta (Cuenta de Google → Seguridad → Verificación en 2 pasos → Contraseñas de aplicaciones)

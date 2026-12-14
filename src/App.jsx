@@ -20,6 +20,7 @@ const SECCIONES = [
 export default function App() {
   const [session, setSession] = useState(undefined)
   const [seccion, setSeccion] = useState(() => {
+    if (new URLSearchParams(window.location.search).get('parte')) return 'parte'
     const s = localStorageGet('seccion')
     return SECCIONES.some((x) => x.id === s) ? s : 'inicio'
   })
