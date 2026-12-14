@@ -354,8 +354,8 @@ function NuevoParte({ datos, usuario, onListo }) {
           />
         </label>
         <label>
-          <span>Cliente *</span>
-          <input required value={f.cliente} onChange={(e) => set('cliente', e.target.value)} />
+          <span>Cliente</span>
+          <input value={f.cliente} onChange={(e) => set('cliente', e.target.value)} />
         </label>
         <label>
           <span>Centro de costo</span>
