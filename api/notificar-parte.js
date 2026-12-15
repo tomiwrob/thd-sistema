@@ -61,6 +61,7 @@ export default async function handler(req, res) {
    ${fila('Equipo', esc(equipo.data?.nombre))}
    ${fila(`Personal (${personal.length})`, personal.join('<br>'))}
    ${fila('Fotos', `Frente de trabajo: ${cuenta('frente_trabajo')} · Planillas de perforación: ${cuenta('planilla_perforacion')} · ATS: ${cuenta('ats')}${p.vactor_contratado ? ` · Remitos de vactor: ${cuenta('remito_vactor')}` : ''}`)}
+   ${fila('GPS', p.gps_lat != null ? `<a href="https://www.google.com/maps?q=${p.gps_lat},${p.gps_lng}" style="color:#1c3867">Ver en Google Maps</a> (±${esc(p.gps_precision)} m)` : '<span style="color:#c0392b;font-weight:700">Sin GPS</span>')}
    ${fila('Tareas', esc(p.tareas).replace(/\n/g, '<br>'))}
    ${p.observaciones ? fila('Observaciones', esc(p.observaciones).replace(/\n/g, '<br>')) : ''}
    ${fila('Cargado por', esc(p.usuario))}

@@ -13,6 +13,29 @@ const TIPOS_FOTO = {
 
 const inicioMes = () => hoy().slice(0, 8) + '01'
 
+const linkMapa = (lat, lng) => `https://www.google.com/maps?q=${lat},${lng}`
+
+/** Pide la ubicación del celular (GPS). Devuelve { lat, lng, precision } o lanza un error con un mensaje claro. */
+function pedirUbicacion() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error('Este dispositivo no permite obtener la ubicación.'))
+    navigator.geolocation.getCurrentPosition(
+      (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude, precision: Math.round(p.coords.accuracy), fecha: new Date().toISOString() }),
+      (e) =>
+        reject(
+          new Error(
+            e.code === 1
+              ? 'No diste permiso de ubicación. Habilitalo para este sitio en el navegador y tocá "Reintentar".'
+              : e.code === 3
+                ? 'El GPS tardó demasiado. Salí a un lugar abierto y tocá "Reintentar".'
+                : 'No se pudo obtener la ubicación. Revisá que el GPS esté activado y tocá "Reintentar".',
+          ),
+        ),
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 0 },
+    )
+  })
+}
+
 /** Manda el aviso por mail a los editores. Si falla, el parte igual queda guardado. */
 async function notificarEditores(parteId) {
   try {
@@ -133,6 +156,10 @@ function ListaPartes({ datos, onNuevo, onVer }) {
         'Fotos ATS': cuenta(p.id, 'ats'),
         'Tareas realizadas': p.tareas || '',
         Observaciones: p.observaciones || '',
+        'GPS latitud': p.gps_lat ?? '',
+        'GPS longitud': p.gps_lng ?? '',
+        'GPS precisión (m)': p.gps_precision ?? '',
+        'GPS mapa': p.gps_lat != null ? linkMapa(p.gps_lat, p.gps_lng) : 'Sin GPS',
         'Cargado por': p.usuario || '',
       }
     })
@@ -194,6 +221,7 @@ function ListaPartes({ datos, onNuevo, onVer }) {
                 <th>Equipo</th>
                 <th>Personal</th>
                 <th>Fotos</th>
+                <th>GPS</th>
                 <th></th>
               </tr>
             </thead>
@@ -206,6 +234,15 @@ function ListaPartes({ datos, onNuevo, onVer }) {
                   <td data-label="Equipo">{equipo(p.equipo_id)?.nombre || '—'}</td>
                   <td data-label="Personal">{personal.filter((x) => x.parte_id === p.id).length}</td>
                   <td data-label="Fotos">{cuenta(p.id)}</td>
+                  <td data-label="GPS">
+                    {p.gps_lat != null ? (
+                      <a href={linkMapa(p.gps_lat, p.gps_lng)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
+                        📍 Mapa
+                      </a>
+                    ) : (
+                      <span className="pill egreso">Sin GPS</span>
+                    )}
+                  </td>
                   <td className="acciones">
                     <button className="btn small" onClick={() => onVer(p.id)}>
                       Ver
@@ -243,6 +280,16 @@ function NuevoParte({ datos, usuario, onListo }) {
   const [presentes, setPresentes] = useState([]) // [{ personal_id, nombre, apellido, cuil }]
   const [extra, setExtra] = useState({ nombre: '', apellido: '', cuil: '' })
   const [archivos, setArchivos] = useState({ frente_trabajo: [], remito_vactor: [], planilla_perforacion: [], ats: [] })
+  const [gps, setGps] = useState({ estado: 'nada' }) // nada | buscando | ok | error
+
+  async function tomarUbicacion() {
+    setGps({ estado: 'buscando' })
+    try {
+      setGps({ estado: 'ok', ...(await pedirUbicacion()) })
+    } catch (e) {
+      setGps({ estado: 'error', mensaje: e.message })
+    }
+  }
   const [estado, setEstado] = useState(null)
   const [msg, setMsg] = useState(null)
 
@@ -283,6 +330,12 @@ function NuevoParte({ datos, usuario, onListo }) {
       document.getElementById('foto-frente')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       return
     }
+    if (gps.estado === 'buscando') return setMsg('Esperá a que termine de registrar la ubicación GPS.')
+    if (
+      gps.estado !== 'ok' &&
+      !window.confirm('No se registró la ubicación GPS de la obra. El parte va a quedar marcado "Sin GPS". ¿Guardar igual?')
+    )
+      return
     if (!presentes.length && !window.confirm('El parte no tiene personal cargado. ¿Guardar igual?')) return
     setEstado('Guardando parte…')
     const { data: parte, error } = await supabase
@@ -294,6 +347,10 @@ function NuevoParte({ datos, usuario, onListo }) {
         centro_costo_id: f.centro_costo_id ? Number(f.centro_costo_id) : null,
         equipo_id: f.equipo_id ? Number(f.equipo_id) : null,
         vactor_contratado: f.vactor_contratado,
+        gps_lat: gps.estado === 'ok' ? gps.lat : null,
+        gps_lng: gps.estado === 'ok' ? gps.lng : null,
+        gps_precision: gps.estado === 'ok' ? gps.precision : null,
+        gps_fecha: gps.estado === 'ok' ? gps.fecha : null,
         tareas: f.tareas || null,
         observaciones: f.observaciones || null,
         usuario,
@@ -469,11 +526,35 @@ function NuevoParte({ datos, usuario, onListo }) {
           label="Frente de trabajo"
           camara
           files={archivos.frente_trabajo}
-          onChange={(fs) => setArchivos((a) => ({ ...a, frente_trabajo: fs }))}
+          onChange={(fs) => {
+            setArchivos((a) => ({ ...a, frente_trabajo: fs }))
+            if (fs.length && gps.estado !== 'ok') tomarUbicacion()
+          }}
         />
         <p className="muted small">
           Obligatoria. Sacala en el momento, desde la obra, con la cámara del celular: que se vea el lugar y el equipo trabajando.
+          Al sacarla se registra la ubicación GPS del celular.
         </p>
+        <div className={`gps ${gps.estado}`}>
+          {gps.estado === 'nada' && <span>📍 La ubicación se registra al sacar la foto.</span>}
+          {gps.estado === 'buscando' && <span>📍 Buscando ubicación GPS…</span>}
+          {gps.estado === 'ok' && (
+            <span>
+              📍 Ubicación registrada (precisión ±{gps.precision} m) ·{' '}
+              <a href={linkMapa(gps.lat, gps.lng)} target="_blank" rel="noreferrer">
+                ver en el mapa
+              </a>
+            </span>
+          )}
+          {gps.estado === 'error' && (
+            <>
+              <span>⚠ {gps.mensaje}</span>
+              <button type="button" className="btn small" onClick={tomarUbicacion}>
+                Reintentar
+              </button>
+            </>
+          )}
+        </div>
       </div>
 
       <h4>Otras fotos</h4>
@@ -601,6 +682,20 @@ function VerParte({ id, datos, onVolver }) {
         <dd>{parte.cliente || '—'}</dd>
         <dt>Ubicación</dt>
         <dd>{parte.ubicacion || obra?.ubicacion || obra?.nombre || '—'}</dd>
+        <dt>GPS</dt>
+        <dd>
+          {parte.gps_lat != null ? (
+            <>
+              ±{parte.gps_precision ?? '?'} m
+              {parte.gps_fecha ? ` · ${new Date(parte.gps_fecha).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}` : ''} ·{' '}
+              <a href={linkMapa(parte.gps_lat, parte.gps_lng)} target="_blank" rel="noreferrer">
+                abrir en Google Maps
+              </a>
+            </>
+          ) : (
+            <span className="pill egreso">Sin GPS</span>
+          )}
+        </dd>
         <dt>Centro de costo</dt>
         <dd>{centros.rows.find((c) => c.id === parte.centro_costo_id)?.codigo || '—'}</dd>
         <dt>Equipo</dt>
@@ -614,6 +709,14 @@ function VerParte({ id, datos, onVolver }) {
         <dt>Cargado por</dt>
         <dd>{parte.usuario || '—'}</dd>
       </dl>
+      {parte.gps_lat != null && (
+        <iframe
+          className="mapa"
+          title="Ubicación GPS del parte"
+          loading="lazy"
+          src={`https://www.openstreetmap.org/export/embed.html?bbox=${parte.gps_lng - 0.004},${parte.gps_lat - 0.0025},${parte.gps_lng + 0.004},${parte.gps_lat + 0.0025}&layer=mapnik&marker=${parte.gps_lat},${parte.gps_lng}`}
+        />
+      )}
 
       <h4>Personal ({gente.length})</h4>
       {gente.length ? (
