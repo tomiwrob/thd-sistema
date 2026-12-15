@@ -89,15 +89,24 @@ export default async function handler(req, res) {
       secure: (process.env.SMTP_PORT || '465') === '465',
       auth: { user: GMAIL_USER, pass: GMAIL_APP_PASSWORD.replace(/\s+/g, '') },
     })
-    await transporte.sendMail({
-      from: `"THD Sistema de obras" <${GMAIL_USER}>`,
-      to: GMAIL_USER,
-      bcc: para,
-      subject: `Parte diario ${fecha(p.fecha)} · ${p.ubicacion || 'Sin ubicación'}${equipo.data ? ` · ${equipo.data.nombre}` : ''}`,
-      text: texto,
-      html,
-    })
-    return res.status(200).json({ enviado: true, destinatarios: para.length })
+    // Un mail por destinatario, con su dirección en "Para" (los envíos con copia oculta suelen marcarse como spam)
+    const asunto = `Parte diario ${fecha(p.fecha)} · ${p.ubicacion || 'Sin ubicación'}${equipo.data ? ` · ${equipo.data.nombre}` : ''}`
+    const errores = []
+    for (const to of para) {
+      try {
+        await transporte.sendMail({
+          from: `"THD Argentina - Sistema de obras" <${GMAIL_USER}>`,
+          to,
+          subject: asunto,
+          text: texto,
+          html,
+        })
+      } catch (e) {
+        errores.push(`${to}: ${e.message}`)
+      }
+    }
+    if (errores.length) console.error('Errores enviando mail', errores)
+    return res.status(200).json({ enviado: errores.length < para.length, destinatarios: para.length - errores.length, errores })
   } catch (e) {
     console.error('Error enviando mail', e)
     return res.status(200).json({ enviado: false, motivo: e.message })
