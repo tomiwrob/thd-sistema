@@ -5,6 +5,7 @@ import { supabase } from '../supabase'
 import { comprimirImagen, exportarExcel, fmtFecha, hoy, nombreCompleto, useRows } from '../util'
 
 const TIPOS_FOTO = {
+  frente_trabajo: 'Frente de trabajo',
   remito_vactor: 'Remitos de vactor',
   planilla_perforacion: 'Planillas de perforación',
   ats: 'Análisis de tareas seguras (ATS)',
@@ -126,6 +127,7 @@ function ListaPartes({ datos, onNuevo, onVer }) {
         'Cant. personal': gente.length,
         Personal: gente.map((g) => `${g.apellido}, ${g.nombre}${g.cuil ? ` (CUIL ${g.cuil})` : ''}`).join(' / '),
         'Vactor contratado': p.vactor_contratado ? 'Sí' : 'No',
+        'Fotos frente de trabajo': cuenta(p.id, 'frente_trabajo'),
         'Fotos remitos vactor': cuenta(p.id, 'remito_vactor'),
         'Fotos planillas perforación': cuenta(p.id, 'planilla_perforacion'),
         'Fotos ATS': cuenta(p.id, 'ats'),
@@ -240,7 +242,7 @@ function NuevoParte({ datos, usuario, onListo }) {
   })
   const [presentes, setPresentes] = useState([]) // [{ personal_id, nombre, apellido, cuil }]
   const [extra, setExtra] = useState({ nombre: '', apellido: '', cuil: '' })
-  const [archivos, setArchivos] = useState({ remito_vactor: [], planilla_perforacion: [], ats: [] })
+  const [archivos, setArchivos] = useState({ frente_trabajo: [], remito_vactor: [], planilla_perforacion: [], ats: [] })
   const [estado, setEstado] = useState(null)
   const [msg, setMsg] = useState(null)
 
@@ -276,6 +278,11 @@ function NuevoParte({ datos, usuario, onListo }) {
   async function guardar(e) {
     e.preventDefault()
     setMsg(null)
+    if (!archivos.frente_trabajo.length) {
+      setMsg('Falta la foto del frente de trabajo: es obligatoria.')
+      document.getElementById('foto-frente')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      return
+    }
     if (!presentes.length && !window.confirm('El parte no tiene personal cargado. ¿Guardar igual?')) return
     setEstado('Guardando parte…')
     const { data: parte, error } = await supabase
@@ -456,14 +463,27 @@ function NuevoParte({ datos, usuario, onListo }) {
         </div>
       </details>
 
-      <h4>Fotos</h4>
+      <h4>Foto del frente de trabajo *</h4>
+      <div id="foto-frente" className={`frente ${archivos.frente_trabajo.length ? 'ok' : ''}`}>
+        <SelectorFotos
+          label="Frente de trabajo"
+          camara
+          files={archivos.frente_trabajo}
+          onChange={(fs) => setArchivos((a) => ({ ...a, frente_trabajo: fs }))}
+        />
+        <p className="muted small">
+          Obligatoria. Sacala en el momento, desde la obra, con la cámara del celular: que se vea el lugar y el equipo trabajando.
+        </p>
+      </div>
+
+      <h4>Otras fotos</h4>
       <label className="check vactor">
         <input type="checkbox" checked={f.vactor_contratado} onChange={(e) => set('vactor_contratado', e.target.checked)} />
         <span>Se contrató vactor</span>
       </label>
       <div className="fotos-grid">
         {Object.entries(TIPOS_FOTO)
-          .filter(([tipo]) => tipo !== 'remito_vactor' || f.vactor_contratado)
+          .filter(([tipo]) => tipo !== 'frente_trabajo' && (tipo !== 'remito_vactor' || f.vactor_contratado))
           .map(([tipo, label]) => (
             <SelectorFotos
               key={tipo}
@@ -496,7 +516,7 @@ function NuevoParte({ datos, usuario, onListo }) {
   )
 }
 
-function SelectorFotos({ label, files, onChange }) {
+function SelectorFotos({ label, files, onChange, camara }) {
   const previews = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files])
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews])
 
@@ -504,12 +524,13 @@ function SelectorFotos({ label, files, onChange }) {
     <div className="foto-box">
       <div className="foto-head">
         <strong>{label}</strong>
-        <label className="btn small">
-          + Fotos
+        <label className={`btn small ${camara ? 'primary' : ''}`}>
+          {camara ? '📷 Sacar foto' : '+ Fotos'}
           <input
             type="file"
             accept="image/*"
-            multiple
+            capture={camara ? 'environment' : undefined}
+            multiple={!camara}
             hidden
             onChange={(e) => {
               onChange([...files, ...Array.from(e.target.files || [])])

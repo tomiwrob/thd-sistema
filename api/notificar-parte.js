@@ -60,7 +60,7 @@ export default async function handler(req, res) {
    ${fila('Centro de costo', esc(centro.data ? `${centro.data.codigo} · ${centro.data.nombre}` : ''))}
    ${fila('Equipo', esc(equipo.data?.nombre))}
    ${fila(`Personal (${personal.length})`, personal.join('<br>'))}
-   ${fila('Fotos', `Planillas de perforación: ${cuenta('planilla_perforacion')} · ATS: ${cuenta('ats')}${p.vactor_contratado ? ` · Remitos de vactor: ${cuenta('remito_vactor')}` : ''}`)}
+   ${fila('Fotos', `Frente de trabajo: ${cuenta('frente_trabajo')} · Planillas de perforación: ${cuenta('planilla_perforacion')} · ATS: ${cuenta('ats')}${p.vactor_contratado ? ` · Remitos de vactor: ${cuenta('remito_vactor')}` : ''}`)}
    ${fila('Tareas', esc(p.tareas).replace(/\n/g, '<br>'))}
    ${p.observaciones ? fila('Observaciones', esc(p.observaciones).replace(/\n/g, '<br>')) : ''}
    ${fila('Cargado por', esc(p.usuario))}

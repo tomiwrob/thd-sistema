@@ -3,7 +3,16 @@ import CrudTable from '../components/CrudTable'
 import ResumenEquipo from '../components/ResumenEquipo'
 import Usuarios from './Usuarios'
 import { usePuedeEditar } from '../permisos'
-import { opciones, useRows } from '../util'
+import { opciones, useRows, fmtFecha, hoy } from '../util'
+
+// Vencimiento de VTV con aviso: rojo si está vencida, naranja si vence en 30 días o menos
+function mostrarVtv(v) {
+  const dias = Math.round((Date.parse(v) - Date.parse(hoy())) / 864e5)
+  const txt = fmtFecha(v)
+  if (dias < 0) return <span className="vtv vencida" title="VTV vencida">{txt} · vencida</span>
+  if (dias <= 30) return <span className="vtv proxima" title="Vence en 30 días o menos">{txt} · vence en {dias} día{dias === 1 ? '' : 's'}</span>
+  return txt
+}
 
 const SECCIONES = ['Centros de costo', 'Equipos', 'Personal', 'Vehículos', 'Máquinas']
 
@@ -108,6 +117,7 @@ export default function Administracion() {
             { key: 'patente', label: 'Patente' },
             { key: 'equipo_id', label: 'Equipo', type: 'select', options: optEquipos },
             { key: 'chofer_id', label: 'Chofer', type: 'select', options: optChoferes },
+            { key: 'vtv_vencimiento', label: 'Vencimiento VTV', type: 'date', mostrar: mostrarVtv },
           ]}
         />
       )}

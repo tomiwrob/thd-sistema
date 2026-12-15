@@ -95,6 +95,7 @@ export default function CrudTable({ title, table, fields, fixed = {}, order = 'i
   const mostrar = (f, r) => {
     const v = r[f.key]
     if (v === null || v === undefined || v === '') return '—'
+    if (f.mostrar) return f.mostrar(v, r)
     if (f.type === 'date') return fmtFecha(v)
     if (f.type === 'select') {
       const o = f.options?.find((x) => String(x.value) === String(v))

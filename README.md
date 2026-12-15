@@ -36,3 +36,12 @@ En Vercel → Settings → Environment Variables:
 
 - `GMAIL_USER` = la cuenta que envía (ej.: avisos@thdargentina.com.ar)
 - `GMAIL_APP_PASSWORD` = contraseña de aplicación de esa cuenta (Cuenta de Google → Seguridad → Verificación en 2 pasos → Contraseñas de aplicaciones)
+
+## Aviso de VTV por vencer
+
+`api/avisos-vtv.js` corre todos los días a las 9 (hora de Argentina) por el cron de `vercel.json` y avisa por mail a los editores
+cuando a un vehículo le falta 1 mes o menos para el vencimiento de la VTV (una vez por cada vencimiento).
+Además de `GMAIL_USER` y `GMAIL_APP_PASSWORD`, necesita en Vercel:
+
+- `SUPABASE_SERVICE_ROLE_KEY` = la clave **secret** de Supabase (Project Settings → API Keys → Secret keys). Solo se usa en el servidor.
+- `CRON_SECRET` = una contraseña larga inventada (protege la función para que solo la llame el cron de Vercel).

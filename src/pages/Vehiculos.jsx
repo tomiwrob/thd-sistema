@@ -260,6 +260,7 @@ function FormChecklist({ datos, usuario, inicial, onListo }) {
       patente: v?.patente || x.patente,
       marca: v ? [v.marca, v.modelo].filter(Boolean).join(' ') : x.marca,
       equipo_id: v?.equipo_id ? String(v.equipo_id) : x.equipo_id,
+      vtv: v?.vtv_vencimiento || x.vtv,
       conductor_id: ch ? String(ch.id) : x.conductor_id,
       conductor: ch ? nombreCompleto(ch) : x.conductor,
     }))
