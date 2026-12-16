@@ -5,7 +5,7 @@ import Equipos from './pages/Equipos'
 import ParteDiario from './pages/ParteDiario'
 import Administracion from './pages/Administracion'
 import Dashboard from './pages/Dashboard'
-import Vehiculos from './pages/Vehiculos'
+import Flota from './pages/Flota'
 import { PermisosContext, ROLES } from './permisos'
 
 const SECCIONES = [
@@ -13,7 +13,7 @@ const SECCIONES = [
   { id: 'parte', label: 'Parte diario' },
   { id: 'stock', label: 'Stock cañería' },
   { id: 'equipos', label: 'Herramientas' },
-  { id: 'vehiculos', label: 'Vehículos' },
+  { id: 'vehiculos', label: 'Flota' },
   { id: 'admin', label: 'Administración' },
 ]
 
@@ -139,7 +139,7 @@ export default function App() {
         {seccion === 'stock' && <Stock usuario={usuario} />}
         {seccion === 'equipos' && <Equipos />}
         {seccion === 'parte' && <ParteDiario usuario={usuario} />}
-        {seccion === 'vehiculos' && <Vehiculos usuario={usuario} />}
+        {seccion === 'vehiculos' && <Flota usuario={usuario} />}
         {seccion === 'admin' && <Administracion />}
       </main>
     </div>
