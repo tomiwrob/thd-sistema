@@ -88,7 +88,7 @@ export default async function handler(req, res) {
       host: process.env.SMTP_HOST || 'smtp.gmail.com',
       port: Number(process.env.SMTP_PORT || 465),
       secure: (process.env.SMTP_PORT || '465') === '465',
-      auth: { user: GMAIL_USER, pass: GMAIL_APP_PASSWORD.replace(/\s+/g, '') },
+      auth: { user: GMAIL_USER, pass: process.env.SMTP_HOST ? GMAIL_APP_PASSWORD : GMAIL_APP_PASSWORD.replace(/\s+/g, '') },
     })
     // Un mail por destinatario, con su dirección en "Para" (los envíos con copia oculta suelen marcarse como spam)
     const asunto = `Parte diario ${fecha(p.fecha)} · ${p.ubicacion || 'Sin ubicación'}${equipo.data ? ` · ${equipo.data.nombre}` : ''}`

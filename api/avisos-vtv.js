@@ -73,7 +73,7 @@ export default async function handler(req, res) {
     host: process.env.SMTP_HOST || 'smtp.gmail.com',
     port: Number(process.env.SMTP_PORT || 465),
     secure: (process.env.SMTP_PORT || '465') === '465',
-    auth: { user: GMAIL_USER, pass: GMAIL_APP_PASSWORD.replace(/\s+/g, '') },
+    auth: { user: GMAIL_USER, pass: process.env.SMTP_HOST ? GMAIL_APP_PASSWORD : GMAIL_APP_PASSWORD.replace(/\s+/g, '') },
   })
   const asunto = `VTV por vencer: ${pendientes.map((v) => v.patente).join(', ')}`
   let ok = 0
