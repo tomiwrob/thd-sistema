@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react'
-import CrudTable, { traducirError } from '../components/CrudTable'
+import { traducirError } from '../components/CrudTable'
 import { supabase } from '../supabase'
 import StockCards from '../components/StockCards'
 import { usePuedeEditar } from '../permisos'
-import { MATERIALES, exportarExcel, fmtFecha, hoy, opciones, unidadDe, useRows } from '../util'
+import { MATERIALES, exportarExcel, fmtFecha, hoy, nombreObra, unidadDe, useRows } from '../util'
 
 export default function Stock({ usuario }) {
-  const [vista, setVista] = useState('Movimientos')
   const centros = useRows('centros_costo', { order: 'codigo' })
   const obras = useRows('obras', { order: 'fecha', ascending: false })
   const [stock, setStock] = useState([])
@@ -20,38 +19,13 @@ export default function Stock({ usuario }) {
   }, [version])
 
   const refrescar = () => setVersion((v) => v + 1)
-  const optCentros = opciones(centros.rows, (c) => `${c.codigo} · ${c.nombre}`)
 
   return (
     <div>
       <StockCards stock={stock} />
 
-      <div className="subtabs">
-        {['Movimientos', 'Obras'].map((s) => (
-          <button key={s} className={s === vista ? 'active' : ''} onClick={() => setVista(s)}>
-            {s}
-          </button>
-        ))}
-      </div>
-
-      {vista === 'Movimientos' ? (
-        <Movimientos usuario={usuario} obras={obras.rows} centros={centros.rows} onChange={refrescar} />
-      ) : (
-        <CrudTable
-          title="Obras"
-          table="obras"
-          order="fecha"
-          ascending={false}
-          onChange={obras.reload}
-          fields={[
-            { key: 'nombre', label: 'Obra', required: true },
-            { key: 'cliente', label: 'Cliente' },
-            { key: 'ubicacion', label: 'Ubicación' },
-            { key: 'fecha', label: 'Fecha', type: 'date' },
-            { key: 'centro_costo_id', label: 'Centro de costo', type: 'select', options: optCentros },
-          ]}
-        />
-      )}
+      <Movimientos usuario={usuario} obras={obras.rows} centros={centros.rows} onChange={refrescar} />
+      <p className="muted small">Las obras se crean y administran en la sección “Obras”.</p>
     </div>
   )
 }
@@ -156,7 +130,7 @@ function Movimientos({ usuario, obras, centros, onChange }) {
         Material: m.material,
         Cantidad: Number(m.cantidad),
         Unidad: unidadDe(m.material),
-        Obra: obra(m.obra_id)?.nombre || '',
+        Obra: nombreObra(obra(m.obra_id)),
         Cliente: obra(m.obra_id)?.cliente || '',
         Ubicación: obra(m.obra_id)?.ubicacion || '',
         'Centro de costo': centro(m.centro_costo_id)?.codigo || '',
@@ -215,7 +189,7 @@ function Movimientos({ usuario, obras, centros, onChange }) {
               <option value="">— Sin obra (depósito) —</option>
               {obras.map((o) => (
                 <option key={o.id} value={o.id}>
-                  {o.nombre} {o.cliente ? `· ${o.cliente}` : ''}
+                  {nombreObra(o)} {o.cliente ? `· ${o.cliente}` : ''}
                 </option>
               ))}
             </select>
@@ -263,7 +237,7 @@ function Movimientos({ usuario, obras, centros, onChange }) {
           <option value="">Todas las obras</option>
           {obras.map((o) => (
             <option key={o.id} value={o.id}>
-              {o.nombre}
+              {nombreObra(o)}
             </option>
           ))}
         </select>
@@ -300,7 +274,7 @@ function Movimientos({ usuario, obras, centros, onChange }) {
                   <td data-label="Cantidad">
                     {Number(m.cantidad).toLocaleString('es-AR')} {unidadDe(m.material)}
                   </td>
-                  <td data-label="Obra">{obra(m.obra_id)?.nombre || '—'}</td>
+                  <td data-label="Obra">{nombreObra(obra(m.obra_id)) || '—'}</td>
                   <td data-label="Cliente">{obra(m.obra_id)?.cliente || '—'}</td>
                   <td data-label="C. costo">{centro(m.centro_costo_id)?.codigo || '—'}</td>
                   <td data-label="Obs.">{m.observaciones || '—'}</td>

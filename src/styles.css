@@ -373,3 +373,20 @@ td.celda-edicion .form-grid { margin: 0; }
 .resumen-texto { min-width: 220px; max-width: 360px; color: var(--muted); }
 .mecanico { grid-column: span 2; } .mecanico .toggle button { white-space: nowrap; }
 @media (max-width: 700px) { .mecanico { grid-column: auto; } }
+
+/* ---------- Obras y confirmación de partes ---------- */
+.pill.pend { background: #fff7e0; color: #8a5a00; }
+.pill.gris { background: #f1f4f7; color: var(--muted); }
+.form-obra { border: 1px solid var(--celeste); background: var(--celeste-claro); border-radius: 12px; padding: 14px; margin-bottom: 16px; }
+.form-obra h4 { margin-top: 0; }
+tr.fila-mia td { background: #f5faff; }
+.filtro-check { align-self: end; padding-bottom: 8px; }
+input.solo-lectura { background: #f5f7fa; color: var(--texto); }
+.revision { border: 1px solid var(--borde); border-left: 4px solid #e0b24a; border-radius: 10px; padding: 12px 14px; margin-bottom: 16px; background: #fffdf6; display: grid; gap: 10px; }
+.revision.confirmado { border-left-color: var(--verde); background: #f4fbf7; }
+.revision.observado { border-left-color: var(--rojo); background: #fff6f5; }
+.revision-head { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+.revision-texto { margin: 0; font-size: 14px; white-space: pre-wrap; }
+.revision-form { display: grid; gap: 10px; }
+.revision-form label { display: grid; gap: 4px; }
+.revision-form label span { font-size: 13px; color: var(--muted); font-weight: 600; }

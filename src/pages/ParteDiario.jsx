@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { traducirError } from '../components/CrudTable'
-import { usePuedeCargarPartes, usePuedeEditar } from '../permisos'
+import { usePermisos, usePuedeCargarPartes, usePuedeEditar } from '../permisos'
 import { supabase } from '../supabase'
-import { comprimirImagen, exportarExcel, fmtFecha, hoy, nombreCompleto, useRows } from '../util'
+import { comprimirImagen, exportarExcel, fmtFecha, hoy, nombreCompleto, nombreObra, useRows } from '../util'
 
 const TIPOS_FOTO = {
   frente_trabajo: 'Frente de trabajo',
@@ -12,6 +12,18 @@ const TIPOS_FOTO = {
 }
 
 const inicioMes = () => hoy().slice(0, 8) + '01'
+
+const ESTADOS_PARTE = {
+  pendiente: { label: 'Por confirmar', clase: 'pend' },
+  confirmado: { label: 'Confirmado', clase: 'ingreso' },
+  observado: { label: 'Observado', clase: 'egreso' },
+}
+function PillEstado({ estado }) {
+  const e = ESTADOS_PARTE[estado]
+  return e ? <span className={`pill ${e.clase}`}>{e.label}</span> : <span className="muted">—</span>
+}
+const fechaHora = (t) => (t ? new Date(t).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : '')
+const avisarCambio = () => window.dispatchEvent(new Event('partes-cambiaron'))
 
 const linkMapa = (lat, lng) => `https://www.google.com/maps?q=${lat},${lng}`
 
@@ -85,6 +97,8 @@ export default function ParteDiario({ usuario }) {
 function ListaPartes({ datos, onNuevo, onVer }) {
   const puedeEditar = usePuedeEditar()
   const puedeCargar = usePuedeCargarPartes()
+  const { esSupervisor, userId } = usePermisos()
+  const [filtroEstado, setFiltroEstado] = useState(esSupervisor ? 'mios' : '')
   const [desde, setDesde] = useState(inicioMes())
   const [hasta, setHasta] = useState(hoy())
   const [buscar, setBuscar] = useState('')
@@ -97,6 +111,7 @@ function ListaPartes({ datos, onNuevo, onVer }) {
   const { obras, equipos, centros } = datos
   const obra = (id) => obras.rows.find((o) => o.id === id)
   const ubicacionDe = (p) => p.ubicacion || obra(p.obra_id)?.ubicacion || obra(p.obra_id)?.nombre || ''
+  const misObras = obras.rows.filter((o) => o.supervisor_id && o.supervisor_id === userId).map((o) => o.id)
   const equipo = (id) => equipos.rows.find((e) => e.id === id)
   const centro = (id) => centros.rows.find((c) => c.id === id)
 
@@ -104,6 +119,8 @@ function ListaPartes({ datos, onNuevo, onVer }) {
     setCargando(true)
     let q = supabase.from('partes_diarios').select('*').gte('fecha', desde).lte('fecha', hasta)
     if (buscar.trim()) q = q.ilike('ubicacion', `%${buscar.trim()}%`)
+    if (filtroEstado === 'mios') q = q.eq('estado', 'pendiente').in('obra_id', misObras.length ? misObras : [-1])
+    else if (filtroEstado) q = q.eq('estado', filtroEstado)
     const { data, error } = await q.order('fecha', { ascending: false }).order('id', { ascending: false })
     if (error) setMsg(error.message)
     const ids = (data || []).map((p) => p.id)
@@ -122,7 +139,7 @@ function ListaPartes({ datos, onNuevo, onVer }) {
   useEffect(() => {
     cargar()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [desde, hasta, buscar])
+  }, [desde, hasta, buscar, filtroEstado, misObras.join(',')])
 
   const cuenta = (parteId, tipo) => fotos.filter((f) => f.parte_id === parteId && (!tipo || f.tipo === tipo)).length
 
@@ -138,6 +155,7 @@ function ListaPartes({ datos, onNuevo, onVer }) {
   function exportar() {
     const base = (p) => ({
       Fecha: fmtFecha(p.fecha),
+      'N° de obra': obra(p.obra_id)?.numero || '',
       Cliente: p.cliente || '',
       Ubicación: ubicacionDe(p),
       'Centro de costo': centro(p.centro_costo_id)?.codigo || '',
@@ -161,6 +179,10 @@ function ListaPartes({ datos, onNuevo, onVer }) {
         'GPS precisión (m)': p.gps_precision ?? '',
         'GPS mapa': p.gps_lat != null ? linkMapa(p.gps_lat, p.gps_lng) : 'Sin GPS',
         'Cargado por': p.usuario || '',
+        Estado: ESTADOS_PARTE[p.estado]?.label || '',
+        'Revisado por': p.revisado_nombre || '',
+        'Fecha revisión': fechaHora(p.revisado_at),
+        'Comentario del supervisor': p.comentario_revision || '',
       }
     })
     const filasPersonal = partes.flatMap((p) =>
@@ -203,25 +225,37 @@ function ListaPartes({ datos, onNuevo, onVer }) {
           <span>Ubicación</span>
           <input type="search" placeholder="Buscar ubicación…" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
         </label>
+        <label>
+          <span>Estado</span>
+          <select value={filtroEstado} onChange={(e) => setFiltroEstado(e.target.value)}>
+            <option value="">Todos</option>
+            {misObras.length > 0 && <option value="mios">Para confirmar por mí</option>}
+            <option value="pendiente">Por confirmar</option>
+            <option value="observado">Observados</option>
+            <option value="confirmado">Confirmados</option>
+          </select>
+        </label>
       </div>
       {msg && <p className="error">{msg}</p>}
 
       {cargando ? (
         <p className="muted">Cargando…</p>
       ) : partes.length === 0 ? (
-        <p className="muted">No hay partes en estas fechas.</p>
+        <p className="muted">{filtroEstado === 'mios' ? 'No tenés partes por confirmar en estas fechas.' : 'No hay partes en estas fechas.'}</p>
       ) : (
         <div className="table-wrap">
           <table>
             <thead>
               <tr>
                 <th>Fecha</th>
+                <th>Obra</th>
                 <th>Ubicación</th>
                 <th>Cliente</th>
                 <th>Equipo</th>
                 <th>Personal</th>
                 <th>Fotos</th>
                 <th>GPS</th>
+                <th>Estado</th>
                 <th></th>
               </tr>
             </thead>
@@ -229,6 +263,7 @@ function ListaPartes({ datos, onNuevo, onVer }) {
               {partes.map((p) => (
                 <tr key={p.id}>
                   <td data-label="Fecha">{fmtFecha(p.fecha)}</td>
+                  <td data-label="Obra">{obra(p.obra_id)?.numero ? <strong>{obra(p.obra_id).numero}</strong> : '—'}</td>
                   <td data-label="Ubicación">{ubicacionDe(p) || '—'}</td>
                   <td data-label="Cliente">{p.cliente || '—'}</td>
                   <td data-label="Equipo">{equipo(p.equipo_id)?.nombre || '—'}</td>
@@ -243,9 +278,15 @@ function ListaPartes({ datos, onNuevo, onVer }) {
                       <span className="pill egreso">Sin GPS</span>
                     )}
                   </td>
+                  <td data-label="Estado">
+                    <PillEstado estado={p.estado} />
+                  </td>
                   <td className="acciones">
-                    <button className="btn small" onClick={() => onVer(p.id)}>
-                      Ver
+                    <button
+                      className={`btn small ${p.estado === 'pendiente' && misObras.includes(p.obra_id) ? 'primary' : ''}`}
+                      onClick={() => onVer(p.id)}
+                    >
+                      {p.estado === 'pendiente' && misObras.includes(p.obra_id) ? 'Revisar' : 'Ver'}
                     </button>
                     {puedeEditar && (
                       <button className="btn small danger" onClick={() => borrar(p)}>
@@ -266,9 +307,11 @@ function ListaPartes({ datos, onNuevo, onVer }) {
 /* ---------------------------------------------------------------- Nuevo */
 
 function NuevoParte({ datos, usuario, onListo }) {
-  const { equipos, centros, personal } = datos
+  const { equipos, centros, personal, obras } = datos
+  const obrasActivas = obras.rows.filter((o) => o.activa !== false && o.numero)
   const [f, setF] = useState({
     fecha: hoy(),
+    obra_id: '',
     ubicacion: '',
     cliente: '',
     centro_costo_id: '',
@@ -295,6 +338,20 @@ function NuevoParte({ datos, usuario, onListo }) {
 
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }))
   const equiposFiltrados = equipos.rows.filter((e) => !f.centro_costo_id || String(e.centro_costo_id) === String(f.centro_costo_id))
+
+  function elegirObra(id) {
+    const o = obras.rows.find((x) => String(x.id) === String(id))
+    const eqs = o ? equipos.rows.filter((e) => e.centro_costo_id === o.centro_costo_id) : []
+    setF((x) => ({
+      ...x,
+      obra_id: id,
+      ubicacion: o?.ubicacion || '',
+      cliente: o?.cliente || '',
+      centro_costo_id: o?.centro_costo_id ? String(o.centro_costo_id) : '',
+      equipo_id: eqs.some((e) => String(e.id) === String(x.equipo_id)) ? x.equipo_id : '',
+    }))
+    if (eqs.length === 1) elegirEquipo(eqs[0].id)
+  }
 
   function elegirEquipo(id) {
     const e = equipos.rows.find((x) => String(x.id) === String(id))
@@ -325,6 +382,7 @@ function NuevoParte({ datos, usuario, onListo }) {
   async function guardar(e) {
     e.preventDefault()
     setMsg(null)
+    if (!f.obra_id) return setMsg('Elegí la obra.')
     if (!archivos.frente_trabajo.length) {
       setMsg('Falta la foto del frente de trabajo: es obligatoria.')
       document.getElementById('foto-frente')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
@@ -342,6 +400,7 @@ function NuevoParte({ datos, usuario, onListo }) {
       .from('partes_diarios')
       .insert({
         fecha: f.fecha,
+        obra_id: Number(f.obra_id),
         ubicacion: f.ubicacion.trim(),
         cliente: f.cliente || null,
         centro_costo_id: f.centro_costo_id ? Number(f.centro_costo_id) : null,
@@ -403,34 +462,45 @@ function NuevoParte({ datos, usuario, onListo }) {
       </div>
 
       <h4>Datos de la obra</h4>
+      {!obras.loading && obrasActivas.length === 0 && (
+        <p className="aviso">No hay obras activas. Pedile a un administrador que cree la obra en la sección “Obras”.</p>
+      )}
       <div className="form-grid">
         <label>
           <span>Fecha *</span>
           <input type="date" required value={f.fecha} onChange={(e) => set('fecha', e.target.value)} />
         </label>
         <label>
-          <span>Ubicación *</span>
-          <input
-            required
-            placeholder="Ej.: Ruta 5 km 120, Luján"
-            value={f.ubicacion}
-            onChange={(e) => set('ubicacion', e.target.value)}
-          />
-        </label>
-        <label>
-          <span>Cliente</span>
-          <input value={f.cliente} onChange={(e) => set('cliente', e.target.value)} />
-        </label>
-        <label>
-          <span>Centro de costo</span>
-          <select value={f.centro_costo_id} onChange={(e) => set('centro_costo_id', e.target.value)}>
+          <span>Obra *</span>
+          <select required value={f.obra_id} onChange={(e) => elegirObra(e.target.value)}>
             <option value="">— Elegir —</option>
-            {centros.rows.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.codigo} · {c.nombre}
+            {obrasActivas.map((o) => (
+              <option key={o.id} value={o.id}>
+                {nombreObra(o)}
+                {o.cliente ? ` · ${o.cliente}` : ''}
               </option>
             ))}
           </select>
+        </label>
+        <label>
+          <span>Ubicación</span>
+          <input readOnly className="solo-lectura" value={f.ubicacion} placeholder="Se completa con la obra" />
+        </label>
+        <label>
+          <span>Cliente</span>
+          <input readOnly className="solo-lectura" value={f.cliente} placeholder="Se completa con la obra" />
+        </label>
+        <label>
+          <span>Centro de costo</span>
+          <input
+            readOnly
+            className="solo-lectura"
+            value={(() => {
+              const c = centros.rows.find((x) => String(x.id) === String(f.centro_costo_id))
+              return c ? `${c.codigo} · ${c.nombre}` : ''
+            })()}
+            placeholder="Se completa con la obra"
+          />
         </label>
         <label>
           <span>Equipo</span>
@@ -644,6 +714,7 @@ function VerParte({ id, datos, onVolver }) {
   const [parte, setParte] = useState(null)
   const [gente, setGente] = useState([])
   const [fotos, setFotos] = useState([])
+  const [version, setVersion] = useState(0)
   const { obras, equipos, centros } = datos
 
   useEffect(() => {
@@ -664,7 +735,7 @@ function VerParte({ id, datos, onVolver }) {
         setFotos(lista.map((f, i) => ({ ...f, url: urls?.[i]?.signedUrl })))
       }
     })()
-  }, [id])
+  }, [id, version])
 
   if (!parte) return <p className="muted">Cargando…</p>
   const obra = obras.rows.find((o) => o.id === parte.obra_id)
@@ -677,7 +748,10 @@ function VerParte({ id, datos, onVolver }) {
           ← Volver
         </button>
       </div>
+      <Revision parte={parte} obra={obra} onCambio={() => setVersion((v) => v + 1)} />
       <dl className="ficha">
+        <dt>Obra</dt>
+        <dd>{obra?.numero ? `N° ${obra.numero}` : nombreObra(obra) || '—'}</dd>
         <dt>Cliente</dt>
         <dd>{parte.cliente || '—'}</dd>
         <dt>Ubicación</dt>
@@ -763,5 +837,138 @@ function VerParte({ id, datos, onVolver }) {
         )
       })}
     </section>
+  )
+}
+
+/* ---------------------------------------------------------------- Confirmación del supervisor */
+
+function Revision({ parte, obra, onCambio }) {
+  const { puedeEditar, userId } = usePermisos()
+  const [modo, setModo] = useState(null) // null | 'observar' | 'corregir'
+  const [texto, setTexto] = useState('')
+  const [tareas, setTareas] = useState(parte.tareas || '')
+  const [obs, setObs] = useState(parte.observaciones || '')
+  const [ocupado, setOcupado] = useState(false)
+  const [msg, setMsg] = useState(null)
+  if (!parte.estado) return null
+
+  const esSupervisorDeLaObra = Boolean(obra?.supervisor_id) && obra.supervisor_id === userId
+  const puedeRevisar = esSupervisorDeLaObra || puedeEditar
+  const puedeCorregir = parte.estado === 'observado' && (parte.creado_por === userId || puedeEditar)
+
+  async function llamar(fn, args) {
+    setOcupado(true)
+    setMsg(null)
+    const { error } = await supabase.rpc(fn, args)
+    setOcupado(false)
+    if (error) return setMsg(error.message)
+    setModo(null)
+    setTexto('')
+    avisarCambio()
+    onCambio()
+  }
+
+  return (
+    <div className={`revision ${parte.estado}`}>
+      <div className="revision-head">
+        <PillEstado estado={parte.estado} />
+        <span>
+          {parte.estado === 'pendiente' &&
+            (obra?.supervisor_id ? 'Esperando la confirmación del supervisor de la obra.' : 'La obra no tiene supervisor asignado.')}
+          {parte.estado === 'confirmado' && `Confirmado por ${parte.revisado_nombre || '—'} · ${fechaHora(parte.revisado_at)}`}
+          {parte.estado === 'observado' && `Observado por ${parte.revisado_nombre || '—'} · ${fechaHora(parte.revisado_at)}`}
+        </span>
+      </div>
+      {parte.comentario_revision && (parte.estado === 'observado' || parte.respuesta_correccion) && (
+        <p className="revision-texto">
+          <strong>Observación:</strong> {parte.comentario_revision}
+        </p>
+      )}
+      {parte.respuesta_correccion && (
+        <p className="revision-texto">
+          <strong>Corrección del jefe:</strong> {parte.respuesta_correccion}
+        </p>
+      )}
+
+      {puedeRevisar && parte.estado === 'pendiente' && !modo && (
+        <div className="row-gap">
+          <button className="btn primary" disabled={ocupado} onClick={() => llamar('revisar_parte', { p_id: parte.id, p_estado: 'confirmado' })}>
+            ✓ Confirmar parte
+          </button>
+          <button className="btn danger" disabled={ocupado} onClick={() => setModo('observar')}>
+            Observar
+          </button>
+        </div>
+      )}
+      {puedeRevisar && parte.estado !== 'pendiente' && !modo && (
+        <div className="row-gap">
+          {parte.estado === 'observado' && (
+            <button className="btn ghost small" disabled={ocupado} onClick={() => llamar('revisar_parte', { p_id: parte.id, p_estado: 'confirmado' })}>
+              Confirmar igual
+            </button>
+          )}
+          {parte.estado === 'confirmado' && (
+            <button className="btn ghost small" disabled={ocupado} onClick={() => setModo('observar')}>
+              Pasar a observado
+            </button>
+          )}
+        </div>
+      )}
+      {modo === 'observar' && (
+        <div className="revision-form">
+          <label>
+            <span>¿Qué hay que corregir? *</span>
+            <textarea rows={3} autoFocus value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Ej.: falta la foto del ATS, corregir los metros perforados" />
+          </label>
+          <div className="row-gap">
+            <button
+              className="btn danger"
+              disabled={ocupado || !texto.trim()}
+              onClick={() => llamar('revisar_parte', { p_id: parte.id, p_estado: 'observado', p_comentario: texto })}
+            >
+              Marcar como observado
+            </button>
+            <button className="btn ghost" onClick={() => setModo(null)}>
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
+
+      {puedeCorregir && !modo && (
+        <button className="btn primary" onClick={() => setModo('corregir')}>
+          Corregir y reenviar
+        </button>
+      )}
+      {modo === 'corregir' && (
+        <div className="revision-form">
+          <label>
+            <span>Tareas realizadas</span>
+            <textarea rows={3} value={tareas} onChange={(e) => setTareas(e.target.value)} />
+          </label>
+          <label>
+            <span>Observaciones</span>
+            <textarea rows={2} value={obs} onChange={(e) => setObs(e.target.value)} />
+          </label>
+          <label>
+            <span>¿Qué corregiste?</span>
+            <textarea rows={2} value={texto} onChange={(e) => setTexto(e.target.value)} placeholder="Ej.: corregí los metros; el ATS lo entrego en papel" />
+          </label>
+          <div className="row-gap">
+            <button
+              className="btn primary"
+              disabled={ocupado}
+              onClick={() => llamar('corregir_parte', { p_id: parte.id, p_tareas: tareas, p_observaciones: obs, p_respuesta: texto })}
+            >
+              Reenviar para confirmar
+            </button>
+            <button className="btn ghost" onClick={() => setModo(null)}>
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
+      {msg && <p className="error">{msg}</p>}
+    </div>
   )
 }

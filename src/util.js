@@ -85,3 +85,7 @@ export async function comprimirImagen(file, max = 1600, calidad = 0.8) {
   }
   return { blob: file, ext: file.name.split('.').pop() || 'jpg' }
 }
+
+/** Nombre corto de una obra: "N° 123 · Ubicación" (las obras viejas usan su nombre). */
+export const nombreObra = (o) =>
+  !o ? '' : o.numero ? `N° ${o.numero}${o.ubicacion ? ` · ${o.ubicacion}` : ''}` : o.nombre || o.ubicacion || ''

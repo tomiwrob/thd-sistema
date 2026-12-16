@@ -51,8 +51,9 @@ export default function Usuarios() {
 
   const editores = rows.filter((r) => r.rol === 'editor').length
   const jefes = rows.filter((r) => r.rol === 'jefe_obra').length
+  const supervisores = rows.filter((r) => r.rol === 'supervisor').length
   const pendientes = rows.filter((r) => r.rol === 'pendiente')
-  const orden = { pendiente: 0, editor: 1, jefe_obra: 2 }
+  const orden = { pendiente: 0, editor: 1, supervisor: 2, jefe_obra: 3 }
   const lista = [...rows].sort((a, b) => (orden[a.rol] ?? 3) - (orden[b.rol] ?? 3) || (a.email || '').localeCompare(b.email || ''))
 
   return (
@@ -60,18 +61,18 @@ export default function Usuarios() {
       <div className="card-head">
         <h3>Usuarios y permisos</h3>
         <span className="muted small">
-          {editores} pueden editar todo · {jefes} jefes de obra · {pendientes.length} pendientes
+          {editores} pueden editar todo · {supervisores} supervisores · {jefes} jefes de obra · {pendientes.length} pendientes
         </span>
       </div>
       <p className="muted small" style={{ marginTop: 0 }}>
         <strong>Puede editar todo:</strong> carga, modifica y borra cualquier dato. <strong>Jefe de obra:</strong> carga
-        partes diarios con sus fotos y ve el resto sin modificarlo. <strong>Sin acceso:</strong> cuentas nuevas creadas
+        partes diarios con sus fotos y ve el resto sin modificarlo. <strong>Supervisor:</strong> además de cargar partes, confirma u observa los partes de las obras que tiene asignadas en “Obras”. <strong>Sin acceso:</strong> cuentas nuevas creadas
         desde la pantalla de ingreso, que todavía no ven nada hasta que las apruebes. <strong>Check list vehículos:</strong> quién puede editar, borrar y bajar el Excel de los check lists (cargarlos pueden todos).
       </p>
       {pendientes.length > 0 && (
         <p className="aviso">
           {pendientes.length === 1 ? 'Hay 1 cuenta nueva' : `Hay ${pendientes.length} cuentas nuevas`} esperando
-          aprobación. Elegí “Jefe de obra” o “Puede editar todo” para darles acceso.
+          aprobación. Elegí “Jefe de obra”, “Supervisor” o “Puede editar todo” para darles acceso.
         </p>
       )}
       {msg && <p className="error">{msg}</p>}
@@ -120,6 +121,15 @@ export default function Usuarios() {
                         onClick={() => cambiar(p, { rol: 'jefe_obra' })}
                       >
                         Jefe de obra
+                      </button>
+                      <button
+                        type="button"
+                        className={p.rol === 'supervisor' ? 'on in' : ''}
+                        disabled={guardando === p.id || p.id === userId}
+                        title="Carga partes y confirma los de sus obras"
+                        onClick={() => cambiar(p, { rol: 'supervisor' })}
+                      >
+                        Supervisor
                       </button>
                       <button
                         type="button"

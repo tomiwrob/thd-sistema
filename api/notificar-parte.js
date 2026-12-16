@@ -30,12 +30,13 @@ export default async function handler(req, res) {
   const { data: p, error: ep } = await sb.from('partes_diarios').select('*').eq('id', parteId).single()
   if (ep || !p) return res.status(404).json({ error: 'Parte no encontrado' })
 
-  const [gente, fotos, equipo, centro, editores] = await Promise.all([
+  const [gente, fotos, equipo, centro, editores, obra] = await Promise.all([
     sb.from('parte_personal').select('apellido,nombre').eq('parte_id', parteId).order('apellido'),
     sb.from('parte_fotos').select('tipo').eq('parte_id', parteId),
     p.equipo_id ? sb.from('equipos').select('nombre').eq('id', p.equipo_id).single() : { data: null },
     p.centro_costo_id ? sb.from('centros_costo').select('codigo,nombre').eq('id', p.centro_costo_id).single() : { data: null },
     sb.from('perfiles').select('id,email').eq('rol', 'editor'),
+    p.obra_id ? sb.from('obras').select('numero,supervisor_id').eq('id', p.obra_id).single() : { data: null },
   ])
 
   const para = [...new Set((editores.data || []).filter((e) => e.id !== u.user.id).map((e) => (e.email || '').toLowerCase()))].filter(
@@ -56,6 +57,7 @@ export default async function handler(req, res) {
   <div style="font-size:13px;color:#687786;font-weight:600">THD Argentina · Sistema de obras</div>
   <h1 style="font-size:20px;color:#1c3867;margin:6px 0 18px">Nuevo parte diario · ${esc(fecha(p.fecha))}</h1>
   <table style="border-collapse:collapse;font-size:14px;width:100%">
+   ${obra.data?.numero ? fila('N° de obra', esc(obra.data.numero)) : ''}
    ${fila('Ubicación', esc(p.ubicacion))}
    ${fila('Cliente', esc(p.cliente))}
    ${fila('Centro de costo', esc(centro.data ? `${centro.data.codigo} · ${centro.data.nombre}` : ''))}
@@ -66,6 +68,7 @@ export default async function handler(req, res) {
    ${fila('Tareas', esc(p.tareas).replace(/\n/g, '<br>'))}
    ${p.observaciones ? fila('Observaciones', esc(p.observaciones).replace(/\n/g, '<br>')) : ''}
    ${fila('Cargado por', esc(p.usuario))}
+   ${p.estado === 'pendiente' ? fila('Estado', '<span style="color:#8a5a00;font-weight:700">Por confirmar por el supervisor</span>') : ''}
   </table>
   <a href="${link}" style="display:inline-block;margin-top:20px;background:#7aaedd;color:#1c3867;font-weight:700;text-decoration:none;padding:12px 20px;border-radius:8px">Ver el parte en la app</a>
  </div>

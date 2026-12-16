@@ -6,11 +6,13 @@ import ParteDiario from './pages/ParteDiario'
 import Administracion from './pages/Administracion'
 import Dashboard from './pages/Dashboard'
 import Flota from './pages/Flota'
+import Obras from './pages/Obras'
 import { PermisosContext, ROLES } from './permisos'
 
 const SECCIONES = [
   { id: 'inicio', label: 'Resumen' },
   { id: 'parte', label: 'Parte diario' },
+  { id: 'obras', label: 'Obras' },
   { id: 'stock', label: 'Stock cañería' },
   { id: 'equipos', label: 'Herramientas' },
   { id: 'vehiculos', label: 'Flota' },
@@ -78,6 +80,29 @@ export default function App() {
       .then(({ count }) => setPendientes(count || 0))
   }, [perfil?.rol, seccion, cambiosPerfiles])
 
+  // Aviso para los supervisores: partes de sus obras esperando confirmación
+  const [porConfirmar, setPorConfirmar] = useState(0)
+  const [cambiosPartes, setCambiosPartes] = useState(0)
+  useEffect(() => {
+    const avisar = () => setCambiosPartes((n) => n + 1)
+    window.addEventListener('partes-cambiaron', avisar)
+    return () => window.removeEventListener('partes-cambiaron', avisar)
+  }, [])
+  useEffect(() => {
+    if (!userId || !perfil || perfil.rol === 'pendiente') return
+    ;(async () => {
+      const { data: mias } = await supabase.from('obras').select('id').eq('supervisor_id', userId)
+      const ids = (mias || []).map((o) => o.id)
+      if (!ids.length) return setPorConfirmar(0)
+      const { count } = await supabase
+        .from('partes_diarios')
+        .select('id', { count: 'exact', head: true })
+        .eq('estado', 'pendiente')
+        .in('obra_id', ids)
+      setPorConfirmar(count || 0)
+    })()
+  }, [userId, perfil, seccion, cambiosPartes])
+
   if (!configurado) return <FaltaConfig />
   if (session === undefined) return <div className="center muted">Cargando…</div>
   if (!session) return <Login />
@@ -93,10 +118,11 @@ export default function App() {
   }
 
   const puedeEditar = perfil.rol === 'editor'
-  const puedeCargarPartes = puedeEditar || perfil.rol === 'jefe_obra'
+  const esSupervisor = perfil.rol === 'supervisor'
+  const puedeCargarPartes = puedeEditar || esSupervisor || perfil.rol === 'jefe_obra'
 
   return (
-    <PermisosContext.Provider value={{ puedeEditar, puedeCargarPartes, esGestorChecklist, rol: perfil.rol, userId }}>
+    <PermisosContext.Provider value={{ puedeEditar, puedeCargarPartes, esGestorChecklist, esSupervisor, rol: perfil.rol, userId }}>
     <div className={`app ${menuAbierto ? 'menu-abierto' : ''}`}>
       <header className="top-movil">
         <button className="logo-btn" onClick={() => ir('inicio')} aria-label="Ir al resumen">
@@ -115,6 +141,11 @@ export default function App() {
           {SECCIONES.map((s) => (
             <button key={s.id} className={seccion === s.id ? 'active' : ''} onClick={() => ir(s.id)}>
               {s.label}
+              {s.id === 'parte' && porConfirmar > 0 && (
+                <span className="badge" title="Partes de tus obras esperando tu confirmación">
+                  {porConfirmar}
+                </span>
+              )}
               {s.id === 'admin' && pendientes > 0 && (
                 <span className="badge" title="Cuentas nuevas esperando aprobación">
                   {pendientes}
@@ -139,6 +170,7 @@ export default function App() {
         {seccion === 'stock' && <Stock usuario={usuario} />}
         {seccion === 'equipos' && <Equipos />}
         {seccion === 'parte' && <ParteDiario usuario={usuario} />}
+        {seccion === 'obras' && <Obras />}
         {seccion === 'vehiculos' && <Flota usuario={usuario} />}
         {seccion === 'admin' && <Administracion />}
       </main>
