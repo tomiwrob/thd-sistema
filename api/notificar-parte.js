@@ -1,6 +1,7 @@
 // Función de Vercel: avisa por mail a los editores cuando se carga un parte diario.
 // Variables de entorno en Vercel: GMAIL_USER, GMAIL_APP_PASSWORD (y las VITE_SUPABASE_* que ya existen).
 import nodemailer from 'nodemailer'
+import tls from 'node:tls'
 import { createClient } from '@supabase/supabase-js'
 
 const esc = (s) =>
@@ -89,6 +90,19 @@ export default async function handler(req, res) {
       port: Number(process.env.SMTP_PORT || 465),
       secure: (process.env.SMTP_PORT || '465') === '465',
       auth: { user: GMAIL_USER, pass: process.env.SMTP_HOST ? GMAIL_APP_PASSWORD : GMAIL_APP_PASSWORD.replace(/\s+/g, '') },
+      // Hostings como Ferozo/DonWeb usan un certificado a nombre del proveedor (ej.: *.ferozo.com) y no del dominio
+      // de la empresa. Se sigue verificando que el certificado sea válido, pero se acepta también el nombre del proveedor.
+      tls: {
+        checkServerIdentity: (host, cert) => {
+          const nombres = [host, ...(process.env.SMTP_CERT_HOST || 'ferozo.com').split(',').map((s) => s.trim()).filter(Boolean)]
+          let error
+          for (const n of nombres) {
+            error = tls.checkServerIdentity(n, cert)
+            if (!error) return undefined
+          }
+          return error
+        },
+      },
     })
     // Un mail por destinatario, con su dirección en "Para" (los envíos con copia oculta suelen marcarse como spam)
     const asunto = `Parte diario ${fecha(p.fecha)} · ${p.ubicacion || 'Sin ubicación'}${equipo.data ? ` · ${equipo.data.nombre}` : ''}`
