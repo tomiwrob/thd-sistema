@@ -390,3 +390,31 @@ input.solo-lectura { background: #f5f7fa; color: var(--texto); }
 .revision-form { display: grid; gap: 10px; }
 .revision-form label { display: grid; gap: 4px; }
 .revision-form label span { font-size: 13px; color: var(--muted); font-weight: 600; }
+
+/* ---------- Documentación de obra ---------- */
+.modal-docs { max-width: 980px; }
+.docs-subir { margin-top: 16px; border: 1px solid var(--borde); border-radius: 12px; padding: 14px; background: #fafcfe; display: grid; gap: 12px; }
+.docs-subir-fila { display: grid; grid-template-columns: 220px 1fr; gap: 12px; }
+.docs-subir label { display: grid; gap: 4px; }
+.docs-subir label span { font-size: 13px; color: var(--muted); font-weight: 600; }
+.docs-drop { border: 2px dashed var(--celeste); border-radius: 12px; padding: 18px; text-align: center; cursor: pointer; background: var(--celeste-claro); display: grid; gap: 4px; }
+.docs-drop strong { color: var(--azul); font-size: 15px; }
+.docs-drop span { font-size: 13px; color: var(--muted); }
+.docs-cola { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.doc-chip { background: #fff; border: 1px solid var(--borde); border-radius: 99px; padding: 4px 6px 4px 12px; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; }
+.doc-chip button { border: 0; background: #eef2f6; border-radius: 99px; width: 22px; height: 22px; cursor: pointer; }
+.docs-filtro { margin-top: 16px; flex-wrap: wrap; }
+.docs-grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
+.doc-card { border: 1px solid var(--borde); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; background: #fff; }
+.doc-thumb { display: grid; place-items: center; height: 130px; background: #eef2f6; border: 0; padding: 0; cursor: pointer; overflow: hidden; text-decoration: none; }
+.doc-thumb img { width: 100%; height: 100%; object-fit: cover; }
+.doc-pdf { font-weight: 800; font-size: 26px; letter-spacing: 1px; color: #c0392b; background: #fdf1ef; }
+.doc-info { padding: 10px 12px; display: grid; gap: 4px; }
+.doc-nombre { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.doc-desc { font-size: 13px; color: var(--texto); }
+.doc-acciones { display: flex; gap: 6px; margin-top: 4px; flex-wrap: wrap; }
+.visor { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, .85); display: grid; place-items: center; padding: 20px; cursor: zoom-out; }
+.visor img { max-width: 100%; max-height: calc(100vh - 80px); border-radius: 6px; }
+.visor-pie { color: #fff; font-size: 13px; margin-top: 10px; text-align: center; }
+.btn-docs { white-space: nowrap; }
+@media (max-width: 700px) { .docs-subir-fila { grid-template-columns: 1fr; } }

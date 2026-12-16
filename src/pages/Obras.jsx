@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { traducirError } from '../components/CrudTable'
+import DocumentosObra from '../components/DocumentosObra'
 import { supabase } from '../supabase'
 import { usePermisos } from '../permisos'
 import { exportarExcel, fmtFecha, hoy, useRows } from '../util'
@@ -19,6 +20,8 @@ export default function Obras() {
   const [form, setForm] = useState(null) // null | { ...obra }
   const [guardando, setGuardando] = useState(false)
   const [msg, setMsg] = useState(null)
+  const [docsDe, setDocsDe] = useState(null)
+  const [docs, setDocs] = useState([])
 
   useEffect(() => {
     supabase
@@ -31,7 +34,16 @@ export default function Obras() {
       .select('id,obra_id')
       .eq('estado', 'pendiente')
       .then(({ data }) => setPendientes(data || []))
+    cargarDocs()
   }, [obras.rows])
+
+  function cargarDocs() {
+    supabase
+      .from('obra_documentos')
+      .select('id,obra_id')
+      .then(({ data }) => setDocs(data || []))
+  }
+  const cantDocs = (obraId) => docs.filter((d) => d.obra_id === obraId).length
 
   const supervisores = perfiles.filter((p) => p.rol === 'supervisor')
   const perfil = (id) => perfiles.find((p) => p.id === id)
@@ -88,8 +100,17 @@ export default function Obras() {
   }
 
   async function borrar(o) {
-    if (!window.confirm(`¿Borrar la obra N° ${o.numero || o.nombre}? Los partes y movimientos de stock quedan, pero sin obra.`)) return
+    const n = cantDocs(o.id)
+    if (
+      !window.confirm(
+        `¿Borrar la obra N° ${o.numero || o.nombre}? Los partes y movimientos de stock quedan, pero sin obra.` +
+          (n ? ` También se borran sus ${n} archivos de documentación.` : ''),
+      )
+    )
+      return
+    const { data: archivos } = await supabase.from('obra_documentos').select('path').eq('obra_id', o.id)
     const { error } = await supabase.from('obras').delete().eq('id', o.id)
+    if (!error && archivos?.length) await supabase.storage.from('fotos').remove(archivos.map((a) => a.path))
     if (error) return setMsg(traducirError(error))
     obras.reload()
   }
@@ -105,6 +126,7 @@ export default function Obras() {
         Inicio: fmtFecha(o.fecha),
         Estado: o.activa === false ? 'Finalizada' : 'Activa',
         'Partes por confirmar': porConfirmar(o.id),
+        'Archivos de documentación': cantDocs(o.id),
       })),
     })
   }
@@ -230,6 +252,7 @@ export default function Obras() {
                 <th>Supervisor</th>
                 <th>Por confirmar</th>
                 <th>Estado</th>
+                <th>Documentación</th>
                 {puedeEditar && <th></th>}
               </tr>
             </thead>
@@ -249,6 +272,11 @@ export default function Obras() {
                     <td data-label="Por confirmar">{n ? <span className="pill pend">{n}</span> : '—'}</td>
                     <td data-label="Estado">
                       <span className={`pill ${o.activa === false ? 'gris' : 'ingreso'}`}>{o.activa === false ? 'Finalizada' : 'Activa'}</span>
+                    </td>
+                    <td data-label="Documentación">
+                      <button className="btn small btn-docs" onClick={() => setDocsDe(o)}>
+                        📁 {cantDocs(o.id) ? `${cantDocs(o.id)} archivo${cantDocs(o.id) > 1 ? 's' : ''}` : puedeEditar ? 'Cargar' : 'Ver'}
+                      </button>
                     </td>
                     {puedeEditar && (
                       <td className="acciones">
@@ -284,6 +312,7 @@ export default function Obras() {
           </table>
         </div>
       )}
+      {docsDe && <DocumentosObra obra={docsDe} onClose={() => setDocsDe(null)} onCambio={cargarDocs} />}
     </section>
   )
 }
