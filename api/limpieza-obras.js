@@ -1,0 +1,183 @@
+// Limpieza automática de obras finalizadas.
+//  - Al finalizar una obra (lo llama la app) o en la corrida diaria: avisa por mail a los editores que la
+//    documentación de la obra se va a borrar en 30 días.
+//  - Corrida diaria (vercel.json → crons): 30 días después de finalizada la obra borra su documentación y las fotos
+//    de sus partes confirmados (remitos, planillas, ATS). La foto del frente de trabajo se conserva.
+// Variables en Vercel: GMAIL_USER, GMAIL_APP_PASSWORD, SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET, VITE_SUPABASE_URL
+// (y SMTP_HOST / SMTP_PORT si se manda desde el correo de la empresa).
+import nodemailer from 'nodemailer'
+import tls from 'node:tls'
+import { createClient } from '@supabase/supabase-js'
+
+const DIAS = 30
+const esc = (s) =>
+  String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c])
+const fecha = (t) => new Date(t).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })
+const emailValido = (e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e || '')
+const fechaBorrado = (finalizada) => new Date(Date.parse(finalizada) + DIAS * 864e5)
+const nombreObra = (o) => (o.numero ? `N° ${o.numero}${o.ubicacion ? ` · ${o.ubicacion}` : ''}` : o.nombre || o.ubicacion || 'Obra')
+const peso = (b) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1).replace('.', ',')} MB`)
+
+function transporte() {
+  const { GMAIL_USER, GMAIL_APP_PASSWORD } = process.env
+  return nodemailer.createTransport({
+    host: process.env.SMTP_HOST || 'smtp.gmail.com',
+    port: Number(process.env.SMTP_PORT || 465),
+    secure: (process.env.SMTP_PORT || '465') === '465',
+    auth: { user: GMAIL_USER, pass: process.env.SMTP_HOST ? GMAIL_APP_PASSWORD : GMAIL_APP_PASSWORD.replace(/\s+/g, '') },
+    // Hostings como Ferozo/DonWeb usan un certificado a nombre del proveedor: se verifica igual, aceptando ese nombre
+    tls: {
+      checkServerIdentity: (host, cert) => {
+        const nombres = [host, ...(process.env.SMTP_CERT_HOST || 'ferozo.com').split(',').map((s) => s.trim()).filter(Boolean)]
+        let error
+        for (const n of nombres) {
+          error = tls.checkServerIdentity(n, cert)
+          if (!error) return undefined
+        }
+        return error
+      },
+    },
+  })
+}
+
+/** Manda el aviso de borrado de documentación de una obra. Devuelve true si salió al menos un mail. */
+async function avisar(sb, obra, appUrl, excluir) {
+  const { data: docs } = await sb.from('obra_documentos').select('nombre, categoria, tamano').eq('obra_id', obra.id).order('categoria')
+  if (!docs?.length) {
+    await sb.from('obras').update({ aviso_limpieza_at: new Date().toISOString() }).eq('id', obra.id)
+    return false
+  }
+  const { data: editores } = await sb.from('perfiles').select('id, email').eq('rol', 'editor')
+  const para = [...new Set((editores || []).filter((e) => e.id !== excluir).map((e) => (e.email || '').toLowerCase()))].filter(emailValido)
+  if (!para.length) return false
+
+  const borra = fecha(fechaBorrado(obra.finalizada_at))
+  const cat = { interferencias: 'Interferencias', planos: 'Planos', fotos: 'Fotos', otros: 'Otros' }
+  const filas = docs
+    .map(
+      (d) => `<tr><td style="padding:6px 8px;border-bottom:1px solid #dde3ea">${esc(cat[d.categoria] || d.categoria)}</td>
+<td style="padding:6px 8px;border-bottom:1px solid #dde3ea">${esc(d.nombre)}</td>
+<td style="padding:6px 8px;border-bottom:1px solid #dde3ea;color:#687786">${d.tamano ? peso(d.tamano) : ''}</td></tr>`,
+    )
+    .join('')
+  const html = `<!doctype html><html><body style="margin:0;background:#f3f5f8;font-family:Arial,Helvetica,sans-serif">
+<div style="max-width:640px;margin:0 auto;padding:24px 16px">
+ <div style="background:#fff;border-radius:12px;border-top:5px solid #c0392b;padding:24px">
+  <div style="font-size:13px;color:#687786;font-weight:600">THD Argentina · Sistema de obras</div>
+  <h1 style="font-size:20px;color:#1c3867;margin:6px 0 8px">Obra finalizada: la documentación se borra el ${borra}</h1>
+  <p style="font-size:14px;color:#1c2733;margin:0 0 6px">La obra <strong>${esc(nombreObra(obra))}</strong>${obra.cliente ? ` (${esc(obra.cliente)})` : ''} se finalizó el ${fecha(obra.finalizada_at)}.</p>
+  <p style="font-size:14px;color:#1c2733;margin:0 0 16px">El <strong>${borra}</strong> se van a borrar automáticamente estos ${docs.length} archivos. Si necesitás alguno, descargalo antes desde Obras → Documentación. Si la obra se reabre antes de esa fecha, no se borra nada.</p>
+  <table style="border-collapse:collapse;font-size:14px;width:100%">
+   <tr style="text-align:left;color:#687786;font-size:12px"><th style="padding:6px 8px">Categoría</th><th style="padding:6px 8px">Archivo</th><th style="padding:6px 8px">Peso</th></tr>
+   ${filas}
+  </table>
+  <a href="${appUrl}" style="display:inline-block;margin-top:20px;background:#7aaedd;color:#1c3867;font-weight:700;text-decoration:none;padding:12px 20px;border-radius:8px">Abrir el sistema</a>
+ </div>
+</div></body></html>`
+  const texto = [
+    `Obra finalizada: ${nombreObra(obra)}`,
+    `El ${borra} se borran automáticamente ${docs.length} archivos de documentación:`,
+    ...docs.map((d) => `- ${cat[d.categoria] || d.categoria}: ${d.nombre}`),
+    '',
+    'Si necesitás alguno, descargalo antes desde Obras → Documentación.',
+    appUrl,
+  ].join('\n')
+
+  const t = transporte()
+  let enviados = 0
+  for (const to of para) {
+    try {
+      await t.sendMail({
+        from: `"THD Argentina - Sistema de obras" <${process.env.GMAIL_USER}>`,
+        to,
+        subject: `Obra ${obra.numero || ''} finalizada: la documentación se borra el ${borra}`,
+        html,
+        text: texto,
+      })
+      enviados++
+    } catch (e) {
+      console.error('Error enviando mail', to, e.message)
+    }
+  }
+  if (enviados) await sb.from('obras').update({ aviso_limpieza_at: new Date().toISOString() }).eq('id', obra.id)
+  return enviados > 0
+}
+
+async function borrarArchivos(sb, paths) {
+  for (let i = 0; i < paths.length; i += 100) {
+    const { error } = await sb.storage.from('fotos').remove(paths.slice(i, i + 100))
+    if (error) throw error
+  }
+}
+
+/** Borra documentación y fotos de partes de una obra finalizada hace 30 días o más. */
+async function limpiar(sb, obra) {
+  const r = { obra: obra.numero || obra.id, documentos: 0, fotos: 0, partesPendientes: 0 }
+  const { data: docs } = await sb.from('obra_documentos').select('id, path').eq('obra_id', obra.id)
+  if (docs?.length) {
+    await borrarArchivos(sb, docs.map((d) => d.path))
+    await sb.from('obra_documentos').delete().eq('obra_id', obra.id)
+    r.documentos = docs.length
+  }
+  if (!obra.documentacion_eliminada_at)
+    await sb.from('obras').update({ documentacion_eliminada_at: new Date().toISOString() }).eq('id', obra.id)
+
+  const { data: partes } = await sb.from('partes_diarios').select('id, estado').eq('obra_id', obra.id).is('fotos_eliminadas_at', null)
+  const listos = (partes || []).filter((p) => !p.estado || p.estado === 'confirmado').map((p) => p.id)
+  r.partesPendientes = (partes || []).length - listos.length
+  for (let i = 0; i < listos.length; i += 50) {
+    const ids = listos.slice(i, i + 50)
+    const { data: fotos } = await sb.from('parte_fotos').select('id, path').in('parte_id', ids).neq('tipo', 'frente_trabajo')
+    if (fotos?.length) {
+      await borrarArchivos(sb, fotos.map((f) => f.path))
+      await sb.from('parte_fotos').delete().in('id', fotos.map((f) => f.id))
+      r.fotos += fotos.length
+    }
+    await sb.from('partes_diarios').update({ fotos_eliminadas_at: new Date().toISOString() }).in('id', ids)
+  }
+  return r
+}
+
+export default async function handler(req, res) {
+  const { GMAIL_USER, GMAIL_APP_PASSWORD, SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET, VITE_SUPABASE_URL } = process.env
+  if (!SUPABASE_SERVICE_ROLE_KEY) return res.status(200).json({ ok: false, motivo: 'Falta SUPABASE_SERVICE_ROLE_KEY' })
+  const sb = createClient(VITE_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, { auth: { persistSession: false } })
+  const appUrl = `https://${req.headers['x-forwarded-host'] || req.headers.host}`
+  const auth = req.headers.authorization || ''
+  const hayMail = Boolean(GMAIL_USER && GMAIL_APP_PASSWORD)
+
+  // 1) Llamada desde la app al finalizar una obra: solo el aviso de esa obra
+  if (req.method === 'POST' && (!CRON_SECRET || auth !== `Bearer ${CRON_SECRET}`)) {
+    const token = auth.replace(/^Bearer /, '')
+    const { data: u } = await sb.auth.getUser(token)
+    if (!u?.user) return res.status(401).json({ error: 'No autorizado' })
+    const { data: perfil } = await sb.from('perfiles').select('rol').eq('id', u.user.id).single()
+    if (perfil?.rol !== 'editor') return res.status(403).json({ error: 'Solo administradores' })
+    const obraId = Number((typeof req.body === 'string' ? JSON.parse(req.body || '{}') : req.body || {}).obra_id)
+    const { data: obra } = await sb.from('obras').select('*').eq('id', obraId).single()
+    if (!obra || obra.activa !== false || !obra.finalizada_at || obra.aviso_limpieza_at)
+      return res.status(200).json({ enviado: false, motivo: 'Nada para avisar' })
+    if (!hayMail) return res.status(200).json({ enviado: false, motivo: 'Faltan variables de mail' })
+    const enviado = await avisar(sb, obra, appUrl, u.user.id)
+    return res.status(200).json({ enviado })
+  }
+
+  // 2) Corrida diaria
+  if (!CRON_SECRET || auth !== `Bearer ${CRON_SECRET}`) return res.status(401).json({ error: 'No autorizado' })
+  const { data: finalizadas, error } = await sb.from('obras').select('*').eq('activa', false).not('finalizada_at', 'is', null)
+  if (error) return res.status(500).json({ error: error.message })
+
+  const avisos = []
+  const limpiezas = []
+  const corte = Date.now() - DIAS * 864e5
+  for (const o of finalizadas || []) {
+    try {
+      if (Date.parse(o.finalizada_at) <= corte) limpiezas.push(await limpiar(sb, o))
+      else if (!o.aviso_limpieza_at && hayMail && (await avisar(sb, o, appUrl))) avisos.push(o.numero || o.id)
+    } catch (e) {
+      console.error('Error limpiando obra', o.id, e.message)
+      limpiezas.push({ obra: o.numero || o.id, error: e.message })
+    }
+  }
+  return res.status(200).json({ avisos, limpiezas: limpiezas.filter((l) => l.error || l.documentos || l.fotos || l.partesPendientes) })
+}

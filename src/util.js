@@ -89,3 +89,8 @@ export async function comprimirImagen(file, max = 1600, calidad = 0.8) {
 /** Nombre corto de una obra: "N° 123 · Ubicación" (las obras viejas usan su nombre). */
 export const nombreObra = (o) =>
   !o ? '' : o.numero ? `N° ${o.numero}${o.ubicacion ? ` · ${o.ubicacion}` : ''}` : o.nombre || o.ubicacion || ''
+
+/** Días que pasan entre que se finaliza una obra y se borran su documentación y las fotos de sus partes. */
+export const DIAS_LIMPIEZA = 30
+export const fechaLimpieza = (o) =>
+  o?.finalizada_at ? new Date(Date.parse(o.finalizada_at) + DIAS_LIMPIEZA * 864e5).toLocaleDateString('es-AR') : ''

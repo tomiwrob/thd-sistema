@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../supabase'
 import { usePermisos } from '../permisos'
-import { nombreObra } from '../util'
+import { fechaLimpieza, nombreObra } from '../util'
 
 export const CATEGORIAS_DOC = {
   interferencias: 'Interferencias',
@@ -227,6 +227,13 @@ export default function DocumentosObra({ obra, onClose, onCambio }) {
           </button>
         </div>
 
+        {obra.activa === false && obra.finalizada_at && (
+          <p className="aviso">
+            {obra.documentacion_eliminada_at
+              ? `La documentación de esta obra se borró automáticamente el ${new Date(obra.documentacion_eliminada_at).toLocaleDateString('es-AR')}, 30 días después de finalizarla.`
+              : `Obra finalizada: el ${fechaLimpieza(obra)} se borra automáticamente toda su documentación. Descargá lo que necesites antes de esa fecha, o reabrí la obra para conservarla.`}
+          </p>
+        )}
         {puedeEditar && (
           <div className="docs-subir">
             <div className="docs-subir-fila">

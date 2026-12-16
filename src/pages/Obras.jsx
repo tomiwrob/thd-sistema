@@ -3,7 +3,7 @@ import { traducirError } from '../components/CrudTable'
 import DocumentosObra from '../components/DocumentosObra'
 import { supabase } from '../supabase'
 import { usePermisos } from '../permisos'
-import { exportarExcel, fmtFecha, hoy, useRows } from '../util'
+import { DIAS_LIMPIEZA, exportarExcel, fechaLimpieza, fmtFecha, hoy, useRows } from '../util'
 
 const vacia = () => ({ numero: '', ubicacion: '', cliente: '', centro_costo_id: '', supervisor_id: '', fecha: hoy() })
 const nombrePerfil = (p) => (p ? p.nombre || p.email : '')
@@ -93,9 +93,24 @@ export default function Obras() {
 
   async function cambiarActiva(o) {
     const finalizar = o.activa !== false
-    if (finalizar && !window.confirm(`¿Finalizar la obra N° ${o.numero || o.nombre}? Ya no va a aparecer para cargar partes.`)) return
+    if (
+      finalizar &&
+      !window.confirm(
+        `¿Finalizar la obra N° ${o.numero || o.nombre}?\n\nYa no va a aparecer para cargar partes. En ${DIAS_LIMPIEZA} días se borran solos su documentación y las fotos de sus partes (se conserva la foto del frente de trabajo). Si la reabrís antes, no se borra nada.`,
+      )
+    )
+      return
     const { error } = await supabase.from('obras').update({ activa: !finalizar }).eq('id', o.id)
     if (error) return setMsg(traducirError(error))
+    if (finalizar) {
+      // Aviso por mail a los administradores con la documentación que se va a borrar
+      const { data: ses } = await supabase.auth.getSession()
+      fetch('/api/limpieza-obras', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${ses?.session?.access_token}` },
+        body: JSON.stringify({ obra_id: o.id }),
+      }).catch(() => {})
+    }
     obras.reload()
   }
 
@@ -272,6 +287,11 @@ export default function Obras() {
                     <td data-label="Por confirmar">{n ? <span className="pill pend">{n}</span> : '—'}</td>
                     <td data-label="Estado">
                       <span className={`pill ${o.activa === false ? 'gris' : 'ingreso'}`}>{o.activa === false ? 'Finalizada' : 'Activa'}</span>
+                      {o.activa === false && o.finalizada_at && (
+                        <div className="muted small limpieza-nota">
+                          {o.documentacion_eliminada_at ? 'Archivos borrados' : `Archivos se borran el ${fechaLimpieza(o)}`}
+                        </div>
+                      )}
                     </td>
                     <td data-label="Documentación">
                       <button className="btn small btn-docs" onClick={() => setDocsDe(o)}>

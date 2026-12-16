@@ -418,3 +418,4 @@ input.solo-lectura { background: #f5f7fa; color: var(--texto); }
 .visor-pie { color: #fff; font-size: 13px; margin-top: 10px; text-align: center; }
 .btn-docs { white-space: nowrap; }
 @media (max-width: 700px) { .docs-subir-fila { grid-template-columns: 1fr; } }
+.limpieza-nota { margin-top: 4px; font-size: 12px; }

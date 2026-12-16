@@ -818,6 +818,14 @@ function VerParte({ id, datos, onVolver }) {
         <p className="muted">Sin personal cargado.</p>
       )}
 
+      {parte.fotos_eliminadas_at && (
+        <p className="aviso">
+          Las fotos de remitos, planillas de perforación y ATS se borraron automáticamente el{' '}
+          {new Date(parte.fotos_eliminadas_at).toLocaleDateString('es-AR')}, 30 días después de finalizar la obra. Se conserva la foto del
+          frente de trabajo.
+        </p>
+      )}
+
       {Object.entries(TIPOS_FOTO).map(([tipo, label]) => {
         const fs = fotos.filter((f) => f.tipo === tipo)
         if (!fs.length) return null
