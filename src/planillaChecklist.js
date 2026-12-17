@@ -36,6 +36,7 @@ export async function descargarPlanillaChecklist(c, equipoNombre) {
   const buf = await (await fetch('/plantillas/checklist_vehiculos.xlsx')).arrayBuffer()
   const wb = new ExcelJS.Workbook()
   await wb.xlsx.load(buf)
+  wb.definedNames.model = [] // el área de impresión que reescribe ExcelJS hace que Excel marque error
   const ws = wb.worksheets[0]
   // Cada celda que se toca recibe su propia copia del estilo (en la planilla varias celdas comparten estilo)
   const propio = (cell) => {

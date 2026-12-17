@@ -9,6 +9,7 @@ async function plantilla(ExcelJS) {
   const buf = await (await fetch('/plantillas/epp_299.xlsx')).arrayBuffer()
   const wb = new ExcelJS.Workbook()
   await wb.xlsx.load(buf)
+  wb.definedNames.model = [] // el área de impresión que reescribe ExcelJS hace que Excel marque error
   return wb
 }
 

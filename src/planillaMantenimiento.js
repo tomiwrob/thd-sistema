@@ -26,6 +26,7 @@ export async function descargarPlanillaMantenimiento(m) {
   const buf = await (await fetch('/plantillas/mantenimiento_rodados.xlsx')).arrayBuffer()
   const wb = new ExcelJS.Workbook()
   await wb.xlsx.load(buf)
+  wb.definedNames.model = [] // el área de impresión que reescribe ExcelJS hace que Excel marque error
   const ws = wb.worksheets[0]
   const poner = (addr, valor) => {
     const cell = ws.getCell(addr)
