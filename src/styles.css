@@ -440,3 +440,16 @@ td.acciones-obra .acciones-col .btn { margin-left: 0; }
 .fechas-obra .muted { font-size: 11px; text-transform: uppercase; letter-spacing: .3px; }
 .tabla-obras { font-size: 14px; }
 .docs-finalizada { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 14px; }
+
+/* ---------- Clientes ---------- */
+.aviso-cliente { display: block; margin-top: 4px; font-size: 12px; color: var(--muted); }
+.aviso-cliente.ok { color: #146c3a; }
+.aviso-cliente.nuevo { color: #8a5a00; }
+.link-btn { background: none; border: 0; padding: 0; font: inherit; color: var(--azul); font-weight: 700; text-decoration: underline; cursor: pointer; }
+.form-inline-cliente { display: grid; grid-template-columns: 2fr 1fr auto; gap: 12px; align-items: end; padding: 12px; border: 1px solid var(--celeste); background: var(--celeste-claro); border-radius: 10px; margin-bottom: 12px; }
+.form-inline-cliente label { display: grid; gap: 4px; }
+.form-inline-cliente label span { font-size: 13px; color: var(--muted); font-weight: 600; }
+.obras-cliente { list-style: none; margin: 0; padding: 4px 0; display: grid; gap: 6px; }
+.obras-cliente li { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 14px; }
+tr.fila-detalle td { background: #f7fafd; }
+@media (max-width: 700px) { .form-inline-cliente { grid-template-columns: 1fr; } }

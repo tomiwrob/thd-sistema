@@ -94,3 +94,17 @@ export const nombreObra = (o) =>
 export const DIAS_LIMPIEZA = 30
 export const fechaLimpieza = (o) =>
   o?.finalizada_at ? new Date(Date.parse(o.finalizada_at) + DIAS_LIMPIEZA * 864e5).toLocaleDateString('es-AR') : ''
+
+/** Clave para comparar clientes: sin mayúsculas, acentos, espacios, puntos ni guiones (igual que clave_cliente en la base). */
+export const claveCliente = (s) =>
+  String(s || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[\s._\-–—]+/g, '')
+
+/** Formatea un CUIT como 30-12345678-9 (si tiene 11 dígitos). */
+export function formatoCuit(v) {
+  const d = String(v || '').replace(/\D/g, '')
+  return d.length === 11 ? `${d.slice(0, 2)}-${d.slice(2, 10)}-${d.slice(10)}` : String(v || '').trim()
+}

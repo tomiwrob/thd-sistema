@@ -3,7 +3,7 @@ import { traducirError } from '../components/CrudTable'
 import DocumentosObra from '../components/DocumentosObra'
 import { supabase } from '../supabase'
 import { usePermisos } from '../permisos'
-import { DIAS_LIMPIEZA, exportarExcel, fechaLimpieza, fmtFecha, hoy, useRows } from '../util'
+import { DIAS_LIMPIEZA, claveCliente, exportarExcel, fechaLimpieza, fmtFecha, hoy, useRows } from '../util'
 
 /** Acepta links de Google Maps (maps.google, google.com/maps, goo.gl, maps.app.goo.gl) o coordenadas "-34.6, -58.4". */
 export function linkMaps(v) {
@@ -34,6 +34,7 @@ export default function Obras() {
   const { puedeEditar, esSupervisor, userId } = usePermisos()
   const obras = useRows('obras', { order: 'fecha', ascending: false })
   const centros = useRows('centros_costo', { order: 'codigo' })
+  const clientes = useRows('clientes', { order: 'nombre' })
   const [perfiles, setPerfiles] = useState([])
   const [pendientes, setPendientes] = useState([])
   const [estado, setEstado] = useState('')
@@ -136,6 +137,7 @@ export default function Obras() {
       )
     setForm(null)
     obras.reload()
+    clientes.reload()
   }
 
   async function cambiarEstado(o, nuevo) {
@@ -237,7 +239,7 @@ export default function Obras() {
             </label>
             <label>
               <span>Cliente</span>
-              <input value={form.cliente || ''} onChange={(e) => set('cliente', e.target.value)} />
+              <ClienteInput valor={form.cliente || ''} clientes={clientes.rows} onChange={(v) => set('cliente', v)} />
             </label>
             <label>
               <span>Centro de costo *</span>
@@ -450,5 +452,72 @@ export default function Obras() {
       )}
       {docsDe && <DocumentosObra obra={docsDe} onClose={() => setDocsDe(null)} onCambio={() => (cargarDocs(), obras.reload())} />}
     </section>
+  )
+}
+
+function distancia(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 9
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)])
+  for (let j = 1; j <= b.length; j++) d[0][j] = j
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1))
+  return d[a.length][b.length]
+}
+
+/** Campo de cliente con autocompletado desde la base de clientes. */
+function ClienteInput({ valor, clientes, onChange }) {
+  const clave = claveCliente(valor)
+  const existente = clave ? clientes.find((c) => c.clave === clave) : null
+  const parecidos =
+    clave && !existente && clave.length >= 3
+      ? clientes
+          .filter((c) => c.clave && (c.clave.includes(clave) || clave.includes(c.clave) || distancia(c.clave, clave) <= 2))
+          .slice(0, 3)
+      : []
+  return (
+    <>
+      <input
+        list="lista-clientes"
+        value={valor}
+        autoComplete="off"
+        placeholder="Escribí para buscar…"
+        onChange={(e) => onChange(e.target.value)}
+        onBlur={() => existente && existente.nombre !== valor && onChange(existente.nombre)}
+      />
+      <datalist id="lista-clientes">
+        {clientes.map((c) => (
+          <option key={c.id} value={c.nombre}>
+            {c.cuit || ''}
+          </option>
+        ))}
+      </datalist>
+      {clave && (
+        <small className={`aviso-cliente ${existente ? 'ok' : 'nuevo'}`}>
+          {existente ? (
+            existente.nombre === valor ? (
+              '✓ Cliente de la base'
+            ) : (
+              <>✓ Es “{existente.nombre}”: se guarda con ese nombre</>
+            )
+          ) : parecidos.length ? (
+            <>
+              ¿Quisiste decir{' '}
+              {parecidos.map((c, i) => (
+                <span key={c.id}>
+                  {i > 0 && ' o '}
+                  <button type="button" className="link-btn" onClick={() => onChange(c.nombre)}>
+                    {c.nombre}
+                  </button>
+                </span>
+              ))}
+              ? Si no, se agrega como cliente nuevo.
+            </>
+          ) : (
+            '+ Cliente nuevo: se agrega a la base al guardar la obra'
+          )}
+        </small>
+      )}
+    </>
   )
 }

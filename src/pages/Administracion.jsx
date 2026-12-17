@@ -2,6 +2,7 @@ import { useState } from 'react'
 import CrudTable from '../components/CrudTable'
 import ResumenEquipo from '../components/ResumenEquipo'
 import Usuarios from './Usuarios'
+import Clientes from './Clientes'
 import { usePuedeEditar } from '../permisos'
 import { opciones, useRows, fmtFecha, hoy } from '../util'
 
@@ -14,7 +15,7 @@ function mostrarVtv(v) {
   return txt
 }
 
-const SECCIONES = ['Centros de costo', 'Equipos', 'Personal', 'Vehículos', 'Máquinas']
+const SECCIONES = ['Centros de costo', 'Equipos', 'Personal', 'Vehículos', 'Máquinas', 'Clientes']
 
 export default function Administracion() {
   const puedeEditar = usePuedeEditar()
@@ -59,6 +60,7 @@ export default function Administracion() {
       </div>
 
       {sec === 'Usuarios' && puedeEditar && <Usuarios />}
+      {sec === 'Clientes' && <Clientes />}
 
       {sec === 'Centros de costo' && (
         <CrudTable
