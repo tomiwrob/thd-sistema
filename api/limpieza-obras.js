@@ -1,8 +1,8 @@
-// Limpieza automática de obras finalizadas.
-//  - Al finalizar una obra (lo llama la app) o en la corrida diaria: avisa por mail a los editores que la
-//    documentación de la obra se va a borrar en 30 días.
-//  - Corrida diaria (vercel.json → crons): 30 días después de finalizada la obra borra su documentación y las fotos
-//    de sus partes confirmados (remitos, planillas, ATS). La foto del frente de trabajo se conserva.
+// Obras finalizadas.
+//  - Al finalizar una obra (lo llama la app) o en la corrida diaria: avisa por mail a los editores que la obra se
+//    finalizó, cuánta documentación tiene (se borra a mano con BORRAR DOCUMENTOS) y cuándo se borran las fotos de partes.
+//  - Corrida diaria (vercel.json → crons): 30 días después de finalizada la obra borra las fotos de sus partes
+//    confirmados (remitos, planillas, ATS). La foto del frente de trabajo se conserva. La documentación NO se borra sola.
 // Variables en Vercel: GMAIL_USER, GMAIL_APP_PASSWORD, SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET, VITE_SUPABASE_URL
 // (y SMTP_HOST / SMTP_PORT si se manda desde el correo de la empresa).
 import nodemailer from 'nodemailer'
@@ -40,48 +40,61 @@ function transporte() {
   })
 }
 
-/** Manda el aviso de borrado de documentación de una obra. Devuelve true si salió al menos un mail. */
+/** Manda el aviso de obra finalizada. Devuelve true si salió al menos un mail. */
 async function avisar(sb, obra, appUrl, excluir) {
-  const { data: docs } = await sb.from('obra_documentos').select('nombre, categoria, tamano').eq('obra_id', obra.id).order('categoria')
-  if (!docs?.length) {
-    await sb.from('obras').update({ aviso_limpieza_at: new Date().toISOString() }).eq('id', obra.id)
-    return false
-  }
+  const [{ data: docs }, { data: partes }] = await Promise.all([
+    sb.from('obra_documentos').select('categoria, tamano').eq('obra_id', obra.id),
+    sb.from('partes_diarios').select('id').eq('obra_id', obra.id),
+  ])
   const { data: editores } = await sb.from('perfiles').select('id, email').eq('rol', 'editor')
   const para = [...new Set((editores || []).filter((e) => e.id !== excluir).map((e) => (e.email || '').toLowerCase()))].filter(emailValido)
   if (!para.length) return false
 
-  const borra = fecha(fechaBorrado(obra.finalizada_at))
-  const cat = { interferencias: 'Interferencias', planos: 'Planos', fotos: 'Fotos', otros: 'Otros' }
-  const filas = docs
-    .map(
-      (d) => `<tr><td style="padding:6px 8px;border-bottom:1px solid #dde3ea">${esc(cat[d.categoria] || d.categoria)}</td>
-<td style="padding:6px 8px;border-bottom:1px solid #dde3ea">${esc(d.nombre)}</td>
-<td style="padding:6px 8px;border-bottom:1px solid #dde3ea;color:#687786">${d.tamano ? peso(d.tamano) : ''}</td></tr>`,
-    )
-    .join('')
+  const borraFotos = fecha(fechaBorrado(obra.finalizada_at))
+  const cat = { interferencias: 'Interferencias', planos: 'Planos', fotos: 'Fotos', permisos: 'Permisos', otros: 'Permisos' }
+  const porCat = {}
+  let total = 0
+  for (const d of docs || []) {
+    porCat[d.categoria] = (porCat[d.categoria] || 0) + 1
+    total += Number(d.tamano || 0)
+  }
+  const resumenDocs = Object.entries(porCat)
+    .map(([k, n]) => `${cat[k] || k}: ${n}`)
+    .join(' · ')
+  const fila = (k, v) =>
+    `<tr><td style="padding:6px 0;color:#687786;width:190px;vertical-align:top">${k}</td><td style="padding:6px 0;color:#1c2733">${v}</td></tr>`
   const html = `<!doctype html><html><body style="margin:0;background:#f3f5f8;font-family:Arial,Helvetica,sans-serif">
 <div style="max-width:640px;margin:0 auto;padding:24px 16px">
  <div style="background:#fff;border-radius:12px;border-top:5px solid #c0392b;padding:24px">
   <div style="font-size:13px;color:#687786;font-weight:600">THD Argentina · Sistema de obras</div>
-  <h1 style="font-size:20px;color:#1c3867;margin:6px 0 8px">Obra finalizada: la documentación se borra el ${borra}</h1>
-  <p style="font-size:14px;color:#1c2733;margin:0 0 6px">La obra <strong>${esc(nombreObra(obra))}</strong>${obra.cliente ? ` (${esc(obra.cliente)})` : ''} se finalizó el ${fecha(obra.finalizada_at)}.</p>
-  <p style="font-size:14px;color:#1c2733;margin:0 0 16px">El <strong>${borra}</strong> se van a borrar automáticamente estos ${docs.length} archivos. Si necesitás alguno, descargalo antes desde Obras → Documentación. Si la obra se reabre antes de esa fecha, no se borra nada.</p>
+  <h1 style="font-size:20px;color:#1c3867;margin:6px 0 14px">Obra finalizada: ${esc(nombreObra(obra))}</h1>
   <table style="border-collapse:collapse;font-size:14px;width:100%">
-   <tr style="text-align:left;color:#687786;font-size:12px"><th style="padding:6px 8px">Categoría</th><th style="padding:6px 8px">Archivo</th><th style="padding:6px 8px">Peso</th></tr>
-   ${filas}
+   ${fila('Cliente', esc(obra.cliente || '—'))}
+   ${fila('Finalizada', fecha(obra.finalizada_at))}
+   ${fila('Partes diarios', String(partes?.length || 0))}
+   ${fila('Documentación', docs?.length ? `${docs.length} archivos (${peso(total)})<br><span style="color:#687786">${esc(resumenDocs)}</span>` : 'Sin archivos')}
   </table>
+  <p style="font-size:14px;color:#1c2733;margin:16px 0 6px">${
+    docs?.length
+      ? 'La documentación <strong>no se borra sola</strong>: cuando ya no la necesiten, bórrenla desde Obras → Documentación → <strong>BORRAR DOCUMENTOS</strong>.'
+      : 'La obra no tiene documentación cargada.'
+  }</p>
+  <p style="font-size:14px;color:#1c2733;margin:0">Las fotos de remitos, planillas y ATS de sus partes confirmados se borran automáticamente el <strong>${borraFotos}</strong> (se conserva la foto del frente de trabajo). Si la obra se reabre antes, no se borra nada.</p>
   <a href="${appUrl}" style="display:inline-block;margin-top:20px;background:#7aaedd;color:#1c3867;font-weight:700;text-decoration:none;padding:12px 20px;border-radius:8px">Abrir el sistema</a>
  </div>
 </div></body></html>`
   const texto = [
     `Obra finalizada: ${nombreObra(obra)}`,
-    `El ${borra} se borran automáticamente ${docs.length} archivos de documentación:`,
-    ...docs.map((d) => `- ${cat[d.categoria] || d.categoria}: ${d.nombre}`),
-    '',
-    'Si necesitás alguno, descargalo antes desde Obras → Documentación.',
+    `Cliente: ${obra.cliente || '—'}`,
+    `Finalizada: ${fecha(obra.finalizada_at)}`,
+    `Partes diarios: ${partes?.length || 0}`,
+    `Documentación: ${docs?.length ? `${docs.length} archivos (${resumenDocs})` : 'sin archivos'}`,
+    docs?.length ? 'La documentación no se borra sola: se borra desde Obras → Documentación → BORRAR DOCUMENTOS.' : '',
+    `Las fotos de remitos, planillas y ATS de sus partes confirmados se borran el ${borraFotos}.`,
     appUrl,
-  ].join('\n')
+  ]
+    .filter(Boolean)
+    .join('\n')
 
   const t = transporte()
   let enviados = 0
@@ -90,7 +103,7 @@ async function avisar(sb, obra, appUrl, excluir) {
       await t.sendMail({
         from: `"THD Argentina - Sistema de obras" <${process.env.GMAIL_USER}>`,
         to,
-        subject: `Obra ${obra.numero || ''} finalizada: la documentación se borra el ${borra}`,
+        subject: `Obra ${obra.numero || ''} finalizada${docs?.length ? ` · ${docs.length} archivos de documentación` : ''}`,
         html,
         text: texto,
       })
@@ -110,18 +123,9 @@ async function borrarArchivos(sb, paths) {
   }
 }
 
-/** Borra documentación y fotos de partes de una obra finalizada hace 30 días o más. */
+/** Borra las fotos de los partes confirmados de una obra finalizada hace 30 días o más (no la documentación). */
 async function limpiar(sb, obra) {
-  const r = { obra: obra.numero || obra.id, documentos: 0, fotos: 0, partesPendientes: 0 }
-  const { data: docs } = await sb.from('obra_documentos').select('id, path').eq('obra_id', obra.id)
-  if (docs?.length) {
-    await borrarArchivos(sb, docs.map((d) => d.path))
-    await sb.from('obra_documentos').delete().eq('obra_id', obra.id)
-    r.documentos = docs.length
-  }
-  if (!obra.documentacion_eliminada_at)
-    await sb.from('obras').update({ documentacion_eliminada_at: new Date().toISOString() }).eq('id', obra.id)
-
+  const r = { obra: obra.numero || obra.id, fotos: 0, partesPendientes: 0 }
   const { data: partes } = await sb.from('partes_diarios').select('id, estado').eq('obra_id', obra.id).is('fotos_eliminadas_at', null)
   const listos = (partes || []).filter((p) => !p.estado || p.estado === 'confirmado').map((p) => p.id)
   r.partesPendientes = (partes || []).length - listos.length
@@ -172,12 +176,12 @@ export default async function handler(req, res) {
   const corte = Date.now() - DIAS * 864e5
   for (const o of finalizadas || []) {
     try {
+      if (!o.aviso_limpieza_at && hayMail && (await avisar(sb, o, appUrl))) avisos.push(o.numero || o.id)
       if (Date.parse(o.finalizada_at) <= corte) limpiezas.push(await limpiar(sb, o))
-      else if (!o.aviso_limpieza_at && hayMail && (await avisar(sb, o, appUrl))) avisos.push(o.numero || o.id)
     } catch (e) {
       console.error('Error limpiando obra', o.id, e.message)
       limpiezas.push({ obra: o.numero || o.id, error: e.message })
     }
   }
-  return res.status(200).json({ avisos, limpiezas: limpiezas.filter((l) => l.error || l.documentos || l.fotos || l.partesPendientes) })
+  return res.status(200).json({ avisos, limpiezas: limpiezas.filter((l) => l.error || l.fotos || l.partesPendientes) })
 }

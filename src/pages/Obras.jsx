@@ -5,7 +5,18 @@ import { supabase } from '../supabase'
 import { usePermisos } from '../permisos'
 import { DIAS_LIMPIEZA, exportarExcel, fechaLimpieza, fmtFecha, hoy, useRows } from '../util'
 
-const vacia = () => ({ numero: '', ubicacion: '', cliente: '', centro_costo_id: '', supervisor_id: '', fecha: '', estado: 'a_realizar' })
+/** Acepta links de Google Maps (maps.google, google.com/maps, goo.gl, maps.app.goo.gl) o coordenadas "-34.6, -58.4". */
+export function linkMaps(v) {
+  const t = String(v || '').trim()
+  if (!t) return ''
+  const coords = t.match(/^(-?\d{1,2}(?:\.\d+)?)\s*,\s*(-?\d{1,3}(?:\.\d+)?)$/)
+  if (coords) return `https://www.google.com/maps?q=${coords[1]},${coords[2]}`
+  if (/^https?:\/\//i.test(t)) return t
+  if (/^(www\.)?(google\.[a-z.]+\/maps|maps\.google|maps\.app\.goo\.gl|goo\.gl)/i.test(t)) return `https://${t}`
+  return null
+}
+
+const vacia = () => ({ numero: '', ubicacion: '', cliente: '', centro_costo_id: '', supervisor_id: '', fecha: '', fecha_fin: '', maps_url: '', estado: 'a_realizar' })
 
 export const ESTADOS_OBRA = {
   activa: { label: 'ACTIVA', orden: 0 },
@@ -89,6 +100,9 @@ export default function Obras() {
     setMsg(null)
     if (!form.numero.trim() || !form.ubicacion.trim() || !form.centro_costo_id)
       return setMsg('Completá número de obra, ubicación y centro de costo.')
+    const maps = linkMaps(form.maps_url)
+    if (maps === null) return setMsg('El link de Google Maps no es válido. Pegá el link que da “Compartir” en Google Maps (empieza con https://).')
+    if (form.fecha && form.fecha_fin && form.fecha_fin < form.fecha) return setMsg('La fecha de fin no puede ser anterior a la de inicio.')
     let estadoFinal = form.estado || 'activa'
     if (estadoFinal === 'activa' && form.fecha && form.fecha > hoy()) {
       if (window.confirm(`La fecha de inicio (${fmtFecha(form.fecha)}) todavía no llegó. ¿La cargo como “A realizar”?\n\nAceptar: A realizar · Cancelar: dejarla Activa`))
@@ -107,6 +121,8 @@ export default function Obras() {
       centro_costo_id: Number(form.centro_costo_id),
       supervisor_id: form.supervisor_id || null,
       fecha: form.fecha || null,
+      fecha_fin: form.fecha_fin || null,
+      maps_url: maps || null,
       ...(estadoObra(form) === 'finalizada' ? {} : { estado: estadoFinal }),
       nombre: `${form.numero.trim()} - ${form.ubicacion.trim()}`,
     }
@@ -127,7 +143,7 @@ export default function Obras() {
     if (
       nuevo === 'finalizada' &&
       !window.confirm(
-        `¿Finalizar la obra ${nombre}?\n\nYa no va a aparecer para cargar partes. En ${DIAS_LIMPIEZA} días se borran solos su documentación y las fotos de sus partes (se conserva la foto del frente de trabajo). Si la reabrís antes, no se borra nada.`,
+        `¿Finalizar la obra ${nombre}?\n\nYa no va a aparecer para cargar partes. En ${DIAS_LIMPIEZA} días se borran solas las fotos de sus partes (se conserva la foto del frente de trabajo). La documentación queda hasta que la borren con “Borrar documentos”. Si la reabrís antes, no se borra nada.`,
       )
     )
       return
@@ -173,6 +189,8 @@ export default function Obras() {
         Supervisor: nombrePerfil(perfil(o.supervisor_id)),
         Estado: ESTADOS_OBRA[estadoObra(o)].label,
         'Inicio (aprox. si está a realizar)': fmtFecha(o.fecha),
+        'Fin estimado': fmtFecha(o.fecha_fin),
+        'Google Maps': o.maps_url || '',
         Finalizada: o.finalizada_at ? fmtFecha(String(o.finalizada_at).slice(0, 10)) : '',
         'Partes por confirmar': porConfirmar(o.id),
         'Archivos de documentación': cantDocs(o.id),
@@ -207,6 +225,15 @@ export default function Obras() {
             <label>
               <span>Ubicación *</span>
               <input required value={form.ubicacion} onChange={(e) => set('ubicacion', e.target.value)} placeholder="Ej.: Ruta 5 km 120, Luján" />
+            </label>
+            <label>
+              <span>Link de Google Maps</span>
+              <input
+                value={form.maps_url || ''}
+                onChange={(e) => set('maps_url', e.target.value)}
+                placeholder="Pegá el link de “Compartir” de Google Maps"
+                inputMode="url"
+              />
             </label>
             <label>
               <span>Cliente</span>
@@ -250,6 +277,10 @@ export default function Obras() {
             <label>
               <span>{estadoObra(form) === 'a_realizar' ? 'Fecha aproximada de inicio' : 'Fecha de inicio'}</span>
               <input type="date" value={form.fecha || ''} onChange={(e) => set('fecha', e.target.value)} />
+            </label>
+            <label>
+              <span>Fecha de fin (estimada)</span>
+              <input type="date" value={form.fecha_fin || ''} min={form.fecha || undefined} onChange={(e) => set('fecha_fin', e.target.value)} />
             </label>
           </div>
           {!supervisores.length && (
@@ -313,7 +344,7 @@ export default function Obras() {
                 <th>Cliente</th>
                 <th>Centro de costo</th>
                 <th>Supervisor</th>
-                <th>Inicio</th>
+                <th>Inicio / fin</th>
                 <th>Por confirmar</th>
                 <th>Documentación</th>
                 {puedeEditar && <th></th>}
@@ -332,23 +363,34 @@ export default function Obras() {
                       </div>
                       {estadoObra(o) === 'finalizada' && o.finalizada_at && (
                         <div className="muted small limpieza-nota">
-                          {o.documentacion_eliminada_at ? 'Archivos borrados' : `Archivos se borran el ${fechaLimpieza(o)}`}
+                          {o.documentacion_eliminada_at ? 'Documentación borrada' : `Fotos de partes se borran el ${fechaLimpieza(o)}`}
                         </div>
                       )}
                     </td>
-                    <td data-label="Ubicación">{o.ubicacion || o.nombre || '—'}</td>
+                    <td data-label="Ubicación">
+                      {o.ubicacion || o.nombre || '—'}
+                      {o.maps_url && (
+                        <div>
+                          <a className="link-maps" href={o.maps_url} target="_blank" rel="noreferrer">
+                            📍 Google Maps
+                          </a>
+                        </div>
+                      )}
+                    </td>
                     <td data-label="Cliente">{o.cliente || '—'}</td>
                     <td data-label="Centro de costo">{centro(o.centro_costo_id)?.codigo || '—'}</td>
                     <td data-label="Supervisor">{sup ? nombrePerfil(sup) : <span className="muted">Sin asignar</span>}</td>
-                    <td data-label="Inicio">
-                      {o.fecha ? (
-                        <>
-                          {estadoObra(o) === 'a_realizar' && <span className="muted">aprox. </span>}
-                          {fmtFecha(o.fecha)}
-                        </>
-                      ) : (
-                        '—'
-                      )}
+                    <td data-label="Inicio / fin">
+                      <div className="fechas-obra">
+                        <span>
+                          <span className="muted">{estadoObra(o) === 'a_realizar' ? 'Inicio aprox.' : 'Inicio'}</span>
+                          {o.fecha ? fmtFecha(o.fecha) : '—'}
+                        </span>
+                        <span>
+                          <span className="muted">Fin estimado</span>
+                          {o.fecha_fin ? fmtFecha(o.fecha_fin) : '—'}
+                        </span>
+                      </div>
                     </td>
                     <td data-label="Por confirmar">{n ? <span className="pill pend">{n}</span> : '—'}</td>
                     <td data-label="Documentación">
@@ -370,6 +412,8 @@ export default function Obras() {
                               ubicacion: o.ubicacion || o.nombre || '',
                               centro_costo_id: o.centro_costo_id ? String(o.centro_costo_id) : '',
                               supervisor_id: o.supervisor_id || '',
+                              fecha_fin: o.fecha_fin || '',
+                              maps_url: o.maps_url || '',
                             })
                             window.scrollTo({ top: 0, behavior: 'smooth' })
                           }}
@@ -404,7 +448,7 @@ export default function Obras() {
           </table>
         </div>
       )}
-      {docsDe && <DocumentosObra obra={docsDe} onClose={() => setDocsDe(null)} onCambio={cargarDocs} />}
+      {docsDe && <DocumentosObra obra={docsDe} onClose={() => setDocsDe(null)} onCambio={() => (cargarDocs(), obras.reload())} />}
     </section>
   )
 }

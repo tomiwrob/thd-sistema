@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../supabase'
 import { usePermisos } from '../permisos'
-import { fechaLimpieza, nombreObra } from '../util'
+import { nombreObra } from '../util'
 
 export const CATEGORIAS_DOC = {
   interferencias: 'Interferencias',
   planos: 'Planos',
   fotos: 'Fotos',
-  otros: 'Otros',
+  permisos: 'Permisos',
 }
 const MAX_MB = 50
 const ACEPTA = '.pdf,.jpg,.jpeg,.png,.heic,.heif,application/pdf,image/jpeg,image/png,image/heic,image/heif'
@@ -96,6 +96,7 @@ export default function DocumentosObra({ obra, onClose, onCambio }) {
   const [estado, setEstado] = useState(null)
   const [msg, setMsg] = useState(null)
   const [verFoto, setVerFoto] = useState(null)
+  const [borradaEl, setBorradaEl] = useState(obra.documentacion_eliminada_at || null)
   const input = useRef(null)
 
   async function cargar() {
@@ -197,6 +198,36 @@ export default function DocumentosObra({ obra, onClose, onCambio }) {
     onCambio?.()
   }
 
+  async function borrarTodo() {
+    const total = docs.length
+    const numero = String(obra.numero || '').trim()
+    const pregunta = `Se van a borrar los ${total} archivos de documentación de la obra ${nombreObra(obra)}. No se puede deshacer.`
+    if (numero) {
+      const r = window.prompt(`${pregunta}\n\nPara confirmar, escribí el número de obra (${numero}):`)
+      if (r === null) return
+      if (r.trim().toLowerCase() !== numero.toLowerCase()) return setMsg('El número no coincide: no se borró nada.')
+    } else if (!window.confirm(pregunta)) return
+    setMsg(null)
+    setEstado(`Borrando ${total} archivos…`)
+    try {
+      const paths = docs.map((d) => d.path)
+      for (let i = 0; i < paths.length; i += 100) {
+        const { error } = await supabase.storage.from('fotos').remove(paths.slice(i, i + 100))
+        if (error) throw error
+      }
+      const { error } = await supabase.from('obra_documentos').delete().eq('obra_id', obra.id)
+      if (error) throw error
+      const ahora = new Date().toISOString()
+      await supabase.from('obras').update({ documentacion_eliminada_at: ahora }).eq('id', obra.id)
+      setBorradaEl(ahora)
+    } catch (e) {
+      setMsg(`No se pudo borrar todo: ${e.message || e}`)
+    }
+    setEstado(null)
+    await cargar()
+    onCambio?.()
+  }
+
   async function descargar(d) {
     const { data, error } = await supabase.storage.from('fotos').download(d.path)
     if (error) return setMsg(error.message)
@@ -228,11 +259,18 @@ export default function DocumentosObra({ obra, onClose, onCambio }) {
         </div>
 
         {obra.activa === false && obra.finalizada_at && (
-          <p className="aviso">
-            {obra.documentacion_eliminada_at
-              ? `La documentación de esta obra se borró automáticamente el ${new Date(obra.documentacion_eliminada_at).toLocaleDateString('es-AR')}, 30 días después de finalizarla.`
-              : `Obra finalizada: el ${fechaLimpieza(obra)} se borra automáticamente toda su documentación. Descargá lo que necesites antes de esa fecha, o reabrí la obra para conservarla.`}
-          </p>
+          <div className="aviso docs-finalizada">
+            <span>
+              {!docs.length && borradaEl
+                ? `Obra finalizada. La documentación se borró el ${new Date(borradaEl).toLocaleDateString('es-AR')}.`
+                : `Obra finalizada el ${new Date(obra.finalizada_at).toLocaleDateString('es-AR')}. La documentación no se borra sola: cuando ya no la necesiten, bórrenla con este botón.`}
+            </span>
+            {puedeEditar && docs.length > 0 && (
+              <button className="btn danger" disabled={Boolean(estado)} onClick={borrarTodo}>
+                BORRAR DOCUMENTOS
+              </button>
+            )}
+          </div>
         )}
         {puedeEditar && (
           <div className="docs-subir">

@@ -434,3 +434,9 @@ td.acciones-obra { white-space: normal; }
 td.acciones-obra .acciones-col { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
 td.acciones-obra .acciones-col .btn { margin-left: 0; }
 .tabla-obras .btn-docs { white-space: nowrap; }
+.link-maps { font-size: 13px; font-weight: 600; white-space: nowrap; text-decoration: none; }
+.fechas-obra { display: grid; gap: 4px; font-size: 14px; }
+.fechas-obra > span { display: grid; white-space: nowrap; line-height: 1.2; }
+.fechas-obra .muted { font-size: 11px; text-transform: uppercase; letter-spacing: .3px; }
+.tabla-obras { font-size: 14px; }
+.docs-finalizada { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-top: 14px; }
