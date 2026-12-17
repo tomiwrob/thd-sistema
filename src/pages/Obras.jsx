@@ -5,7 +5,18 @@ import { supabase } from '../supabase'
 import { usePermisos } from '../permisos'
 import { DIAS_LIMPIEZA, exportarExcel, fechaLimpieza, fmtFecha, hoy, useRows } from '../util'
 
-const vacia = () => ({ numero: '', ubicacion: '', cliente: '', centro_costo_id: '', supervisor_id: '', fecha: hoy() })
+const vacia = () => ({ numero: '', ubicacion: '', cliente: '', centro_costo_id: '', supervisor_id: '', fecha: '', estado: 'a_realizar' })
+
+export const ESTADOS_OBRA = {
+  activa: { label: 'ACTIVA', orden: 0 },
+  a_realizar: { label: 'A REALIZAR', orden: 1 },
+  finalizada: { label: 'FINALIZADA', orden: 2 },
+}
+export const estadoObra = (o) => o?.estado || (o?.activa === false ? 'finalizada' : 'activa')
+export function CartelObra({ obra }) {
+  const e = estadoObra(obra)
+  return <span className={`cartel-obra ${e}`}>{ESTADOS_OBRA[e].label}</span>
+}
 const nombrePerfil = (p) => (p ? p.nombre || p.email : '')
 
 export default function Obras() {
@@ -14,7 +25,7 @@ export default function Obras() {
   const centros = useRows('centros_costo', { order: 'codigo' })
   const [perfiles, setPerfiles] = useState([])
   const [pendientes, setPendientes] = useState([])
-  const [estado, setEstado] = useState('activas')
+  const [estado, setEstado] = useState('')
   const [soloMias, setSoloMias] = useState(esSupervisor)
   const [buscar, setBuscar] = useState('')
   const [form, setForm] = useState(null) // null | { ...obra }
@@ -52,7 +63,7 @@ export default function Obras() {
 
   const t = buscar.trim().toLowerCase()
   const lista = obras.rows
-    .filter((o) => (estado === 'activas' ? o.activa !== false : estado === 'finalizadas' ? o.activa === false : true))
+    .filter((o) => !estado || estadoObra(o) === estado)
     .filter((o) => !soloMias || o.supervisor_id === userId)
     .filter(
       (o) =>
@@ -61,6 +72,15 @@ export default function Obras() {
           String(x || '').toLowerCase().includes(t),
         ),
     )
+    .sort((a, b) => {
+      const ea = estadoObra(a)
+      const eb = estadoObra(b)
+      if (ea !== eb) return ESTADOS_OBRA[ea].orden - ESTADOS_OBRA[eb].orden
+      if (ea === 'a_realizar') return String(a.fecha || '9999').localeCompare(String(b.fecha || '9999'))
+      if (ea === 'finalizada') return String(b.finalizada_at || '').localeCompare(String(a.finalizada_at || ''))
+      return String(b.fecha || '').localeCompare(String(a.fecha || ''))
+    })
+  const cuentaEstado = (e) => obras.rows.filter((o) => estadoObra(o) === e).length
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }))
 
@@ -77,6 +97,7 @@ export default function Obras() {
       centro_costo_id: Number(form.centro_costo_id),
       supervisor_id: form.supervisor_id || null,
       fecha: form.fecha || null,
+      ...(form.id ? {} : { estado: form.estado }),
       nombre: `${form.numero.trim()} - ${form.ubicacion.trim()}`,
     }
     const { error } = form.id
@@ -91,18 +112,20 @@ export default function Obras() {
     obras.reload()
   }
 
-  async function cambiarActiva(o) {
-    const finalizar = o.activa !== false
+  async function cambiarEstado(o, nuevo) {
+    const nombre = `N° ${o.numero || o.nombre}`
     if (
-      finalizar &&
+      nuevo === 'finalizada' &&
       !window.confirm(
-        `¿Finalizar la obra N° ${o.numero || o.nombre}?\n\nYa no va a aparecer para cargar partes. En ${DIAS_LIMPIEZA} días se borran solos su documentación y las fotos de sus partes (se conserva la foto del frente de trabajo). Si la reabrís antes, no se borra nada.`,
+        `¿Finalizar la obra ${nombre}?\n\nYa no va a aparecer para cargar partes. En ${DIAS_LIMPIEZA} días se borran solos su documentación y las fotos de sus partes (se conserva la foto del frente de trabajo). Si la reabrís antes, no se borra nada.`,
       )
     )
       return
-    const { error } = await supabase.from('obras').update({ activa: !finalizar }).eq('id', o.id)
+    if (nuevo === 'activa' && estadoObra(o) === 'a_realizar' && !window.confirm(`¿Iniciar la obra ${nombre}? La fecha de inicio pasa a ser hoy y ya se pueden cargar partes.`))
+      return
+    const { error } = await supabase.from('obras').update({ estado: nuevo }).eq('id', o.id)
     if (error) return setMsg(traducirError(error))
-    if (finalizar) {
+    if (nuevo === 'finalizada') {
       // Aviso por mail a los administradores con la documentación que se va a borrar
       const { data: ses } = await supabase.auth.getSession()
       fetch('/api/limpieza-obras', {
@@ -138,8 +161,9 @@ export default function Obras() {
         Cliente: o.cliente || '',
         'Centro de costo': centro(o.centro_costo_id)?.codigo || '',
         Supervisor: nombrePerfil(perfil(o.supervisor_id)),
-        Inicio: fmtFecha(o.fecha),
-        Estado: o.activa === false ? 'Finalizada' : 'Activa',
+        Estado: ESTADOS_OBRA[estadoObra(o)].label,
+        'Inicio (aprox. si está a realizar)': fmtFecha(o.fecha),
+        Finalizada: o.finalizada_at ? fmtFecha(String(o.finalizada_at).slice(0, 10)) : '',
         'Partes por confirmar': porConfirmar(o.id),
         'Archivos de documentación': cantDocs(o.id),
       })),
@@ -200,8 +224,21 @@ export default function Obras() {
                 ))}
               </select>
             </label>
+            {!form.id && (
+              <div>
+                <span className="lbl">Estado *</span>
+                <div className="toggle">
+                  <button type="button" className={form.estado === 'a_realizar' ? 'on' : ''} onClick={() => set('estado', 'a_realizar')}>
+                    A realizar
+                  </button>
+                  <button type="button" className={form.estado === 'activa' ? 'on in' : ''} onClick={() => set('estado', 'activa')}>
+                    Activa (ya empezó)
+                  </button>
+                </div>
+              </div>
+            )}
             <label>
-              <span>Fecha de inicio</span>
+              <span>{estadoObra(form) === 'a_realizar' ? 'Fecha aproximada de inicio' : 'Fecha de inicio'}</span>
               <input type="date" value={form.fecha || ''} onChange={(e) => set('fecha', e.target.value)} />
             </label>
           </div>
@@ -233,9 +270,10 @@ export default function Obras() {
         <label>
           <span>Estado</span>
           <select value={estado} onChange={(e) => setEstado(e.target.value)}>
-            <option value="activas">Activas</option>
-            <option value="finalizadas">Finalizadas</option>
-            <option value="todas">Todas</option>
+            <option value="">Todas ({obras.rows.length})</option>
+            <option value="activa">Activas ({cuentaEstado('activa')})</option>
+            <option value="a_realizar">A realizar ({cuentaEstado('a_realizar')})</option>
+            <option value="finalizada">Finalizadas ({cuentaEstado('finalizada')})</option>
           </select>
         </label>
         <label>
@@ -254,7 +292,7 @@ export default function Obras() {
       {obras.loading ? (
         <p className="muted">Cargando…</p>
       ) : lista.length === 0 ? (
-        <p className="muted">{soloMias ? 'No tenés obras asignadas.' : 'No hay obras.'}</p>
+        <p className="muted">{soloMias ? 'No tenés obras asignadas.' : 'No hay obras con este filtro.'}</p>
       ) : (
         <div className="table-wrap">
           <table>
@@ -265,8 +303,8 @@ export default function Obras() {
                 <th>Cliente</th>
                 <th>Centro de costo</th>
                 <th>Supervisor</th>
+                <th>Inicio</th>
                 <th>Por confirmar</th>
-                <th>Estado</th>
                 <th>Documentación</th>
                 {puedeEditar && <th></th>}
               </tr>
@@ -278,21 +316,31 @@ export default function Obras() {
                 return (
                   <tr key={o.id} className={o.supervisor_id && o.supervisor_id === userId ? 'fila-mia' : ''}>
                     <td data-label="N° obra">
-                      <strong>{o.numero || '—'}</strong>
-                    </td>
-                    <td data-label="Ubicación">{o.ubicacion || o.nombre || '—'}</td>
-                    <td data-label="Cliente">{o.cliente || '—'}</td>
-                    <td data-label="Centro de costo">{centro(o.centro_costo_id)?.codigo || '—'}</td>
-                    <td data-label="Supervisor">{sup ? nombrePerfil(sup) : <span className="muted">Sin asignar</span>}</td>
-                    <td data-label="Por confirmar">{n ? <span className="pill pend">{n}</span> : '—'}</td>
-                    <td data-label="Estado">
-                      <span className={`pill ${o.activa === false ? 'gris' : 'ingreso'}`}>{o.activa === false ? 'Finalizada' : 'Activa'}</span>
-                      {o.activa === false && o.finalizada_at && (
+                      <div className="obra-num">
+                        <strong>{o.numero || '—'}</strong>
+                        <CartelObra obra={o} />
+                      </div>
+                      {estadoObra(o) === 'finalizada' && o.finalizada_at && (
                         <div className="muted small limpieza-nota">
                           {o.documentacion_eliminada_at ? 'Archivos borrados' : `Archivos se borran el ${fechaLimpieza(o)}`}
                         </div>
                       )}
                     </td>
+                    <td data-label="Ubicación">{o.ubicacion || o.nombre || '—'}</td>
+                    <td data-label="Cliente">{o.cliente || '—'}</td>
+                    <td data-label="Centro de costo">{centro(o.centro_costo_id)?.codigo || '—'}</td>
+                    <td data-label="Supervisor">{sup ? nombrePerfil(sup) : <span className="muted">Sin asignar</span>}</td>
+                    <td data-label="Inicio">
+                      {o.fecha ? (
+                        <>
+                          {estadoObra(o) === 'a_realizar' && <span className="muted">aprox. </span>}
+                          {fmtFecha(o.fecha)}
+                        </>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td data-label="Por confirmar">{n ? <span className="pill pend">{n}</span> : '—'}</td>
                     <td data-label="Documentación">
                       <button className="btn small btn-docs" onClick={() => setDocsDe(o)}>
                         📁 {cantDocs(o.id) ? `${cantDocs(o.id)} archivo${cantDocs(o.id) > 1 ? 's' : ''}` : puedeEditar ? 'Cargar' : 'Ver'}
@@ -317,9 +365,21 @@ export default function Obras() {
                         >
                           Editar
                         </button>
-                        <button className="btn small ghost" onClick={() => cambiarActiva(o)}>
-                          {o.activa === false ? 'Reabrir' : 'Finalizar'}
-                        </button>
+                        {estadoObra(o) === 'a_realizar' && (
+                          <button className="btn small primary" onClick={() => cambiarEstado(o, 'activa')}>
+                            Iniciar
+                          </button>
+                        )}
+                        {estadoObra(o) === 'activa' && (
+                          <button className="btn small ghost" onClick={() => cambiarEstado(o, 'finalizada')}>
+                            Finalizar
+                          </button>
+                        )}
+                        {estadoObra(o) === 'finalizada' && (
+                          <button className="btn small ghost" onClick={() => cambiarEstado(o, 'activa')}>
+                            Reabrir
+                          </button>
+                        )}
                         <button className="btn small danger" onClick={() => borrar(o)}>
                           Borrar
                         </button>

@@ -308,7 +308,7 @@ function ListaPartes({ datos, onNuevo, onVer }) {
 
 function NuevoParte({ datos, usuario, onListo }) {
   const { equipos, centros, personal, obras } = datos
-  const obrasActivas = obras.rows.filter((o) => o.activa !== false && o.numero)
+  const obrasActivas = obras.rows.filter((o) => (o.estado ? o.estado === 'activa' : o.activa !== false) && o.numero)
   const [f, setF] = useState({
     fecha: hoy(),
     obra_id: '',
@@ -463,7 +463,7 @@ function NuevoParte({ datos, usuario, onListo }) {
 
       <h4>Datos de la obra</h4>
       {!obras.loading && obrasActivas.length === 0 && (
-        <p className="aviso">No hay obras activas. Pedile a un administrador que cree la obra en la sección “Obras”.</p>
+        <p className="aviso">No hay obras activas. Pedile a un administrador que cree la obra (o que la inicie, si está “A realizar”) en la sección “Obras”.</p>
       )}
       <div className="form-grid">
         <label>
