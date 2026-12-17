@@ -3,6 +3,8 @@ import StockCards from '../components/StockCards'
 import ResumenEquipo from '../components/ResumenEquipo'
 import { supabase } from '../supabase'
 import { fmtFecha, hoy } from '../util'
+import { usePuedeEditar } from '../permisos'
+import { porcentajeEspacio, useEspacio } from './Espacio'
 
 const sumar = (rows) => rows.reduce((t, r) => t + Number(r.cantidad || 0), 0)
 
@@ -10,6 +12,7 @@ export default function Dashboard({ ir }) {
   const [d, setD] = useState(null)
   const [error, setError] = useState(null)
   const [verEquipo, setVerEquipo] = useState(null)
+  const puedeEditar = usePuedeEditar()
 
   useEffect(() => {
     ;(async () => {
@@ -91,6 +94,7 @@ export default function Dashboard({ ir }) {
 
   return (
     <div className="dash">
+      {puedeEditar && <AvisoEspacio ir={ir} />}
       <div className="kpis">
         <Kpi titulo="Partes hoy" valor={partesHoy.length} />
         <Kpi titulo="Personal en obra hoy" valor={personasDe(partesHoy.map((p) => p.id))} />
@@ -230,6 +234,25 @@ function Kpi({ titulo, valor, chico }) {
     <div className="kpi">
       <span className="kpi-t">{titulo}</span>
       <span className={`kpi-v ${chico ? 'chico' : ''}`}>{valor}</span>
+    </div>
+  )
+}
+
+/** Aviso para administradores cuando el espacio del plan gratuito pasa el 80 %. */
+function AvisoEspacio({ ir }) {
+  const { uso } = useEspacio()
+  const pct = porcentajeEspacio(uso)
+  if (pct < 80) return null
+  return (
+    <div className={`aviso aviso-espacio ${pct >= 90 ? 'rojo' : ''}`}>
+      <span>
+        <strong>El espacio del sistema está al {Math.round(pct)} %.</strong> Cuando se llene no se van a poder subir fotos ni documentación.
+      </span>
+      {ir && (
+        <button className="btn small" onClick={() => ir('admin')}>
+          Ver en Administración → Espacio
+        </button>
+      )}
     </div>
   )
 }

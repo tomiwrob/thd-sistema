@@ -4,6 +4,7 @@ import ResumenEquipo from '../components/ResumenEquipo'
 import Usuarios from './Usuarios'
 import { TALLES } from '../ropa'
 import Clientes from './Clientes'
+import Espacio from './Espacio'
 import { usePuedeEditar } from '../permisos'
 import { opciones, useRows, fmtFecha, hoy } from '../util'
 
@@ -20,7 +21,7 @@ const SECCIONES = ['Centros de costo', 'Equipos', 'Personal', 'Vehículos', 'Má
 
 export default function Administracion() {
   const puedeEditar = usePuedeEditar()
-  const secciones = puedeEditar ? [...SECCIONES, 'Usuarios'] : SECCIONES
+  const secciones = puedeEditar ? [...SECCIONES, 'Usuarios', 'Espacio'] : SECCIONES
   const [sec, setSec] = useState(SECCIONES[0])
   const [verEquipo, setVerEquipo] = useState(null)
   const centros = useRows('centros_costo', { order: 'codigo' })
@@ -62,6 +63,7 @@ export default function Administracion() {
 
       {sec === 'Usuarios' && puedeEditar && <Usuarios />}
       {sec === 'Clientes' && <Clientes />}
+      {sec === 'Espacio' && puedeEditar && <Espacio />}
 
       {sec === 'Centros de costo' && (
         <CrudTable

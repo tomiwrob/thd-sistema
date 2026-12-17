@@ -142,6 +142,74 @@ async function limpiar(sb, obra) {
   return r
 }
 
+// ---------- Espacio usado (plan gratuito de Supabase: 1 GB de archivos y 500 MB de base de datos) ----------
+const MB = 1024 * 1024
+const LIMITE_ARCHIVOS = Number(process.env.LIMITE_ARCHIVOS_MB || 1024) * MB
+const LIMITE_BASE = Number(process.env.LIMITE_BASE_MB || 500) * MB
+const NIVELES = [95, 90, 80]
+
+/** Avisa por mail a los editores si los archivos o la base pasan el 80 % (y de nuevo al 90 % y 95 %, o cada 7 días). */
+async function revisarEspacio(sb, appUrl) {
+  const { data: uso, error } = await sb.rpc('uso_almacenamiento')
+  if (error || !uso) return { error: error?.message || 'sin datos' }
+  const pctArchivos = (uso.archivos_bytes / LIMITE_ARCHIVOS) * 100
+  const pctBase = (uso.base_bytes / LIMITE_BASE) * 100
+  const pct = Math.max(pctArchivos, pctBase)
+  const nivel = NIVELES.find((n) => pct >= n) || 0
+  const r = { archivos: Math.round(pctArchivos), base: Math.round(pctBase), aviso: false }
+  if (!nivel) return r
+
+  const { data: previo } = await sb.from('avisos_sistema').select('*').eq('clave', 'espacio').maybeSingle()
+  const haceDias = previo?.enviado_at ? (Date.now() - Date.parse(previo.enviado_at)) / 864e5 : 999
+  if (previo && Number(previo.valor) >= nivel && haceDias < 7) return r
+
+  const { data: editores } = await sb.from('perfiles').select('email').eq('rol', 'editor')
+  const para = [...new Set((editores || []).map((e) => (e.email || '').toLowerCase()))].filter(emailValido)
+  if (!para.length) return r
+  const fila = (k, usado, limite, p) =>
+    `<tr><td style="padding:8px 0;color:#687786;width:160px">${k}</td><td style="padding:8px 0"><strong style="color:${p >= 90 ? '#c0392b' : p >= 80 ? '#b7791f' : '#1c2733'}">${Math.round(p)} %</strong> <span style="color:#687786">(${peso(usado)} de ${peso(limite)})</span></td></tr>`
+  const html = `<!doctype html><html><body style="margin:0;background:#f3f5f8;font-family:Arial,Helvetica,sans-serif">
+<div style="max-width:640px;margin:0 auto;padding:24px 16px">
+ <div style="background:#fff;border-radius:12px;border-top:5px solid ${nivel >= 90 ? '#c0392b' : '#e0a100'};padding:24px">
+  <div style="font-size:13px;color:#687786;font-weight:600">THD Argentina · Sistema de obras</div>
+  <h1 style="font-size:20px;color:#1c3867;margin:6px 0 14px">El espacio del sistema está al ${Math.round(pct)} %</h1>
+  <table style="border-collapse:collapse;font-size:14px;width:100%">
+   ${fila('Fotos y archivos', uso.archivos_bytes, LIMITE_ARCHIVOS, pctArchivos)}
+   ${fila('Base de datos', uso.base_bytes, LIMITE_BASE, pctBase)}
+  </table>
+  <p style="font-size:14px;color:#1c2733;margin:16px 0 6px">Cuando se llene, no se van a poder subir más fotos de partes ni documentación. Para liberar espacio:</p>
+  <ul style="font-size:14px;color:#1c2733;margin:0 0 6px;padding-left:20px">
+   <li>Finalizar las obras terminadas (a los 30 días se borran solas las fotos de sus partes).</li>
+   <li>Borrar la documentación de obras finalizadas que ya no se necesite (Obras → Documentación → BORRAR DOCUMENTOS).</li>
+   <li>O pasar Supabase al plan Pro (100 GB de archivos).</li>
+  </ul>
+  <a href="${appUrl}" style="display:inline-block;margin-top:14px;background:#7aaedd;color:#1c3867;font-weight:700;text-decoration:none;padding:12px 20px;border-radius:8px">Ver el detalle en Administración → Espacio</a>
+ </div>
+</div></body></html>`
+  const texto = `El espacio del sistema está al ${Math.round(pct)} %.\nFotos y archivos: ${Math.round(pctArchivos)} % (${peso(uso.archivos_bytes)} de ${peso(LIMITE_ARCHIVOS)})\nBase de datos: ${Math.round(pctBase)} % (${peso(uso.base_bytes)} de ${peso(LIMITE_BASE)})\nDetalle en Administración → Espacio: ${appUrl}`
+  const t = transporte()
+  let enviados = 0
+  for (const to of para) {
+    try {
+      await t.sendMail({
+        from: `"THD Argentina - Sistema de obras" <${process.env.GMAIL_USER}>`,
+        to,
+        subject: `Espacio del sistema de obras al ${Math.round(pct)} %`,
+        html,
+        text: texto,
+      })
+      enviados++
+    } catch (e) {
+      console.error('Error enviando mail', to, e.message)
+    }
+  }
+  if (enviados) {
+    await sb.from('avisos_sistema').upsert({ clave: 'espacio', enviado_at: new Date().toISOString(), valor: nivel })
+    r.aviso = true
+  }
+  return r
+}
+
 export default async function handler(req, res) {
   const { GMAIL_USER, GMAIL_APP_PASSWORD, SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET, VITE_SUPABASE_URL } = process.env
   if (!SUPABASE_SERVICE_ROLE_KEY) return res.status(200).json({ ok: false, motivo: 'Falta SUPABASE_SERVICE_ROLE_KEY' })
@@ -183,5 +251,11 @@ export default async function handler(req, res) {
       limpiezas.push({ obra: o.numero || o.id, error: e.message })
     }
   }
-  return res.status(200).json({ avisos, limpiezas: limpiezas.filter((l) => l.error || l.fotos || l.partesPendientes) })
+  let espacio = null
+  try {
+    if (hayMail) espacio = await revisarEspacio(sb, appUrl)
+  } catch (e) {
+    espacio = { error: e.message }
+  }
+  return res.status(200).json({ avisos, limpiezas: limpiezas.filter((l) => l.error || l.fotos || l.partesPendientes), espacio })
 }

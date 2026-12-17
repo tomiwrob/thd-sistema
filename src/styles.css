@@ -488,3 +488,19 @@ tr.fila-detalle td { background: #f7fafd; }
 .entrega-item button { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 15px; }
 .entrega-item button:hover { color: #a52a1c; }
 .leyenda-renov { margin-top: 10px; font-size: 12px; }
+
+/* ---------- Espacio usado ---------- */
+.espacio-barra { margin: 18px 0; }
+.espacio-titulo { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 6px; font-size: 14px; }
+.espacio-pct.ok { color: #146c3a; }
+.espacio-pct.amarillo { color: #8a5a00; }
+.espacio-pct.rojo { color: #a52a1c; }
+.espacio-track { position: relative; height: 14px; border-radius: 99px; background: #eef2f6; overflow: hidden; }
+.espacio-fill { height: 100%; border-radius: 99px; background: var(--celeste); }
+.espacio-fill.amarillo { background: #e0b24a; }
+.espacio-fill.rojo { background: #c0392b; }
+.espacio-marca { position: absolute; top: 0; bottom: 0; width: 2px; background: rgba(0,0,0,.25); }
+.espacio-detalle { list-style: none; padding: 0; margin: 10px 0 0; display: grid; gap: 6px; font-size: 14px; }
+.espacio-detalle li { display: flex; justify-content: space-between; gap: 12px; border-bottom: 1px dashed var(--borde); padding-bottom: 4px; }
+.aviso-espacio { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.aviso-espacio.rojo { background: #fde5e2; border-color: #f0a79d; }
