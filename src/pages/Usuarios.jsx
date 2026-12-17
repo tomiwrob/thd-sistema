@@ -9,6 +9,8 @@ export default function Usuarios() {
   const [msg, setMsg] = useState(null)
   const [guardando, setGuardando] = useState(null)
   const [gestores, setGestores] = useState(null) // emails que gestionan el check list de vehículos
+  const [centros, setCentros] = useState([])
+  const [asignados, setAsignados] = useState(null) // [{ perfil_id, centro_costo_id }]
 
   async function cargar() {
     setCargando(true)
@@ -24,7 +26,31 @@ export default function Usuarios() {
       .from('gestores_checklist')
       .select('email')
       .then(({ data, error }) => setGestores(error ? null : (data || []).map((g) => g.email.toLowerCase())))
+    supabase
+      .from('centros_costo')
+      .select('id,codigo,nombre')
+      .order('codigo')
+      .then(({ data }) => setCentros(data || []))
+    supabase
+      .from('perfil_centros')
+      .select('perfil_id,centro_costo_id')
+      .then(({ data, error }) => setAsignados(error ? null : data || []))
   }, [])
+
+  const tieneCentro = (p, c) => asignados?.some((a) => a.perfil_id === p.id && a.centro_costo_id === c.id)
+  async function cambiarCentro(p, c) {
+    setGuardando(p.id)
+    setMsg(null)
+    const tiene = tieneCentro(p, c)
+    const { error } = tiene
+      ? await supabase.from('perfil_centros').delete().eq('perfil_id', p.id).eq('centro_costo_id', c.id)
+      : await supabase.from('perfil_centros').insert({ perfil_id: p.id, centro_costo_id: c.id })
+    setGuardando(null)
+    if (error) return setMsg(error.message)
+    setAsignados((a) =>
+      tiene ? a.filter((x) => !(x.perfil_id === p.id && x.centro_costo_id === c.id)) : [...a, { perfil_id: p.id, centro_costo_id: c.id }],
+    )
+  }
 
   const esGestor = (p) => gestores?.includes((p.email || '').toLowerCase())
   async function cambiarGestor(p) {
@@ -67,7 +93,7 @@ export default function Usuarios() {
       <p className="muted small" style={{ marginTop: 0 }}>
         <strong>Puede editar todo:</strong> carga, modifica y borra cualquier dato. <strong>Jefe de obra:</strong> carga
         partes diarios con sus fotos y ve el resto sin modificarlo. <strong>Supervisor:</strong> además de cargar partes, confirma u observa los partes de las obras que tiene asignadas en “Obras”. <strong>Sin acceso:</strong> cuentas nuevas creadas
-        desde la pantalla de ingreso, que todavía no ven nada hasta que las apruebes. <strong>Check list vehículos:</strong> quién puede editar, borrar y bajar el Excel de los check lists (cargarlos pueden todos).
+        desde la pantalla de ingreso, que todavía no ven nada hasta que las apruebes. <strong>Centros de costo:</strong> tocá los centros de cada jefe de obra; solo va a ver y cargar los partes de esos centros (puede tener más de uno). <strong>Check list vehículos:</strong> quién puede editar, borrar y bajar el Excel de los check lists (cargarlos pueden todos).
       </p>
       {pendientes.length > 0 && (
         <p className="aviso">
@@ -86,6 +112,7 @@ export default function Usuarios() {
                 <th>Email</th>
                 <th>Nombre</th>
                 <th>Permiso</th>
+                {asignados && <th title="Los jefes de obra ven y cargan solo los partes de estos centros de costo">Centros de costo (jefes)</th>}
                 {gestores && <th title="Puede editar, borrar y bajar el Excel del check list de vehículos">Check list vehículos</th>}
               </tr>
             </thead>
@@ -142,6 +169,29 @@ export default function Usuarios() {
                       </button>
                     </div>
                   </td>
+                  {asignados && (
+                    <td data-label="Centros de costo">
+                      {p.rol === 'jefe_obra' ? (
+                        <div className="centros-chips">
+                          {centros.map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              title={c.nombre}
+                              className={`centro-chip ${tieneCentro(p, c) ? 'on' : ''}`}
+                              disabled={guardando === p.id}
+                              onClick={() => cambiarCentro(p, c)}
+                            >
+                              {c.codigo}
+                            </button>
+                          ))}
+                          {!asignados.some((a) => a.perfil_id === p.id) && <span className="sin-centro">Sin asignar: ve solo sus partes</span>}
+                        </div>
+                      ) : (
+                        <span className="muted small">{p.rol === 'pendiente' ? '—' : 'Ve todos los partes'}</span>
+                      )}
+                    </td>
+                  )}
                   {gestores && (
                     <td data-label="Check list vehículos">
                       <label className="check gestor">

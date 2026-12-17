@@ -97,7 +97,7 @@ export default function ParteDiario({ usuario }) {
 function ListaPartes({ datos, onNuevo, onVer }) {
   const puedeEditar = usePuedeEditar()
   const puedeCargar = usePuedeCargarPartes()
-  const { esSupervisor, userId } = usePermisos()
+  const { esSupervisor, userId, misCentros } = usePermisos()
   const [filtroEstado, setFiltroEstado] = useState(esSupervisor ? 'mios' : '')
   const [desde, setDesde] = useState(inicioMes())
   const [hasta, setHasta] = useState(hoy())
@@ -212,6 +212,16 @@ function ListaPartes({ datos, onNuevo, onVer }) {
         </div>
       </div>
 
+      {misCentros && (
+        <p className={misCentros.length ? 'muted small' : 'aviso'}>
+          {misCentros.length
+            ? `Ves los partes de ${misCentros.length > 1 ? 'tus centros de costo' : 'tu centro de costo'}: ${misCentros
+                .map((id) => datos.centros.rows.find((c) => c.id === id)?.codigo)
+                .filter(Boolean)
+                .join(', ')}.`
+            : 'Todavía no tenés un centro de costo asignado: solo ves los partes que cargaste vos. Pedile a un administrador que te lo asigne.'}
+        </p>
+      )}
       <div className="filtros">
         <label>
           <span>Desde</span>
@@ -308,7 +318,12 @@ function ListaPartes({ datos, onNuevo, onVer }) {
 
 function NuevoParte({ datos, usuario, onListo }) {
   const { equipos, centros, personal, obras } = datos
-  const obrasActivas = obras.rows.filter((o) => (o.estado ? o.estado === 'activa' : o.activa !== false) && o.numero)
+  const { misCentros } = usePermisos()
+  // Los jefes con centro asignado solo cargan partes de obras y equipos de sus centros
+  const deMisCentros = (centroId) => !misCentros?.length || misCentros.includes(centroId)
+  const obrasActivas = obras.rows.filter(
+    (o) => (o.estado ? o.estado === 'activa' : o.activa !== false) && o.numero && deMisCentros(o.centro_costo_id),
+  )
   const [f, setF] = useState({
     fecha: hoy(),
     obra_id: '',
@@ -337,7 +352,9 @@ function NuevoParte({ datos, usuario, onListo }) {
   const [msg, setMsg] = useState(null)
 
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }))
-  const equiposFiltrados = equipos.rows.filter((e) => !f.centro_costo_id || String(e.centro_costo_id) === String(f.centro_costo_id))
+  const equiposFiltrados = equipos.rows.filter(
+    (e) => (!f.centro_costo_id || String(e.centro_costo_id) === String(f.centro_costo_id)) && deMisCentros(e.centro_costo_id),
+  )
 
   function elegirObra(id) {
     const o = obras.rows.find((x) => String(x.id) === String(id))
@@ -463,7 +480,11 @@ function NuevoParte({ datos, usuario, onListo }) {
 
       <h4>Datos de la obra</h4>
       {!obras.loading && obrasActivas.length === 0 && (
-        <p className="aviso">No hay obras activas. Pedile a un administrador que cree la obra (o que la inicie, si está “A realizar”) en la sección “Obras”.</p>
+        <p className="aviso">
+          {misCentros?.length
+            ? 'No hay obras activas en tu centro de costo. Pedile a un administrador que cree la obra (o que la inicie, si está “A realizar”) en la sección “Obras”.'
+            : 'No hay obras activas. Pedile a un administrador que cree la obra (o que la inicie, si está “A realizar”) en la sección “Obras”.'}
+        </p>
       )}
       <div className="form-grid">
         <label>

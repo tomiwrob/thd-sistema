@@ -453,3 +453,10 @@ td.acciones-obra .acciones-col .btn { margin-left: 0; }
 .obras-cliente li { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 14px; }
 tr.fila-detalle td { background: #f7fafd; }
 @media (max-width: 700px) { .form-inline-cliente { grid-template-columns: 1fr; } }
+
+/* ---------- Centros de costo por jefe ---------- */
+.centros-chips { display: flex; flex-wrap: wrap; gap: 4px; max-width: 280px; align-items: center; }
+.centro-chip { font: inherit; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 6px; border: 1px solid var(--borde); background: #fff; color: var(--muted); cursor: pointer; }
+.centro-chip.on { background: var(--azul); border-color: var(--azul); color: #fff; }
+.centro-chip:disabled { opacity: .6; }
+.sin-centro { font-size: 12px; color: #8a5a00; width: 100%; }

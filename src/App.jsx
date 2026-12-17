@@ -63,6 +63,17 @@ export default function App() {
       .then(({ data }) => setEsGestorChecklist(Boolean(data?.length)))
   }, [emailUsuario])
 
+  // Centros de costo del jefe de obra (ve y carga solo los partes de esos centros)
+  const [misCentros, setMisCentros] = useState([])
+  useEffect(() => {
+    if (!userId) return setMisCentros([])
+    supabase
+      .from('perfil_centros')
+      .select('centro_costo_id')
+      .eq('perfil_id', userId)
+      .then(({ data }) => setMisCentros((data || []).map((r) => r.centro_costo_id)))
+  }, [userId])
+
   // Aviso para los editores: cuentas nuevas esperando aprobación
   const [pendientes, setPendientes] = useState(0)
   const [cambiosPerfiles, setCambiosPerfiles] = useState(0)
@@ -122,7 +133,7 @@ export default function App() {
   const puedeCargarPartes = puedeEditar || esSupervisor || perfil.rol === 'jefe_obra'
 
   return (
-    <PermisosContext.Provider value={{ puedeEditar, puedeCargarPartes, esGestorChecklist, esSupervisor, rol: perfil.rol, userId }}>
+    <PermisosContext.Provider value={{ puedeEditar, puedeCargarPartes, esGestorChecklist, esSupervisor, rol: perfil.rol, userId, misCentros: perfil.rol === 'jefe_obra' ? misCentros : null }}>
     <div className={`app ${menuAbierto ? 'menu-abierto' : ''}`}>
       <header className="top-movil">
         <button className="logo-btn" onClick={() => ir('inicio')} aria-label="Ir al resumen">
