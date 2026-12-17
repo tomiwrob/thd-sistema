@@ -89,6 +89,16 @@ export default function Obras() {
     setMsg(null)
     if (!form.numero.trim() || !form.ubicacion.trim() || !form.centro_costo_id)
       return setMsg('Completá número de obra, ubicación y centro de costo.')
+    let estadoFinal = form.estado || 'activa'
+    if (estadoFinal === 'activa' && form.fecha && form.fecha > hoy()) {
+      if (window.confirm(`La fecha de inicio (${fmtFecha(form.fecha)}) todavía no llegó. ¿La cargo como “A realizar”?\n\nAceptar: A realizar · Cancelar: dejarla Activa`))
+        estadoFinal = 'a_realizar'
+    }
+    if (estadoFinal === 'a_realizar' && form.id && estadoObra(obras.rows.find((o) => o.id === form.id)) === 'activa') {
+      const { count } = await supabase.from('partes_diarios').select('id', { count: 'exact', head: true }).eq('obra_id', form.id)
+      if (count && !window.confirm(`Esta obra ya tiene ${count} parte${count > 1 ? 's' : ''} diario${count > 1 ? 's' : ''} cargado${count > 1 ? 's' : ''}. ¿Pasarla igual a “A realizar”? No se van a poder cargar partes hasta que la inicies.`))
+        return
+    }
     setGuardando(true)
     const fila = {
       numero: form.numero.trim(),
@@ -97,7 +107,7 @@ export default function Obras() {
       centro_costo_id: Number(form.centro_costo_id),
       supervisor_id: form.supervisor_id || null,
       fecha: form.fecha || null,
-      ...(form.id ? {} : { estado: form.estado }),
+      ...(estadoObra(form) === 'finalizada' ? {} : { estado: estadoFinal }),
       nombre: `${form.numero.trim()} - ${form.ubicacion.trim()}`,
     }
     const { error } = form.id
@@ -224,7 +234,7 @@ export default function Obras() {
                 ))}
               </select>
             </label>
-            {!form.id && (
+            {estadoObra(form) !== 'finalizada' && (
               <div>
                 <span className="lbl">Estado *</span>
                 <div className="toggle">
@@ -295,7 +305,7 @@ export default function Obras() {
         <p className="muted">{soloMias ? 'No tenés obras asignadas.' : 'No hay obras con este filtro.'}</p>
       ) : (
         <div className="table-wrap">
-          <table>
+          <table className="tabla-obras">
             <thead>
               <tr>
                 <th>N° obra</th>
@@ -347,7 +357,8 @@ export default function Obras() {
                       </button>
                     </td>
                     {puedeEditar && (
-                      <td className="acciones">
+                      <td className="acciones acciones-obra">
+                        <div className="acciones-col">
                         <button
                           className="btn small ghost"
                           onClick={() => {
@@ -383,6 +394,7 @@ export default function Obras() {
                         <button className="btn small danger" onClick={() => borrar(o)}>
                           Borrar
                         </button>
+                        </div>
                       </td>
                     )}
                   </tr>

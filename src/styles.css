@@ -421,8 +421,16 @@ input.solo-lectura { background: #f5f7fa; color: var(--texto); }
 .limpieza-nota { margin-top: 4px; font-size: 12px; }
 
 /* ---------- Cartel de estado de obra ---------- */
-.obra-num { display: flex; align-items: center; gap: 8px; white-space: nowrap; min-width: 160px; }
+.obra-num { display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
 .cartel-obra { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .6px; padding: 3px 9px; border-radius: 6px; white-space: nowrap; border: 1px solid; }
 .cartel-obra.activa { background: #e3f6ea; color: #146c3a; border-color: #8fd3aa; }
 .cartel-obra.a_realizar { background: #fff4c2; color: #7a5b00; border-color: #f0cf55; }
 .cartel-obra.finalizada { background: #fde5e2; color: #a52a1c; border-color: #f0a79d; }
+
+/* Tabla de obras: entra completa sin barra horizontal */
+.tabla-obras th, .tabla-obras td { padding-left: 8px; padding-right: 8px; }
+.tabla-obras th { white-space: normal; }
+td.acciones-obra { white-space: normal; }
+td.acciones-obra .acciones-col { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+td.acciones-obra .acciones-col .btn { margin-left: 0; }
+.tabla-obras .btn-docs { white-space: nowrap; }
