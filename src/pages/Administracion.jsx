@@ -2,6 +2,7 @@ import { useState } from 'react'
 import CrudTable from '../components/CrudTable'
 import ResumenEquipo from '../components/ResumenEquipo'
 import Usuarios from './Usuarios'
+import { TALLES } from '../ropa'
 import Clientes from './Clientes'
 import { usePuedeEditar } from '../permisos'
 import { opciones, useRows, fmtFecha, hoy } from '../util'
@@ -104,6 +105,9 @@ export default function Administracion() {
             { key: 'cuil', label: 'CUIL' },
             { key: 'funcion', label: 'Función' },
             { key: 'equipo_id', label: 'Equipo', type: 'select', options: optEquipos },
+            { key: 'talle_superior', label: 'Talle remera / camisa', hideInList: true, type: 'select', options: TALLES.letras.map((t) => ({ value: t, label: t })) },
+            { key: 'talle_pantalon', label: 'Talle pantalón', hideInList: true, type: 'select', options: TALLES.pantalon.map((t) => ({ value: t, label: t })) },
+            { key: 'talle_calzado', label: 'Talle calzado', hideInList: true, type: 'select', options: TALLES.calzado.map((t) => ({ value: t, label: t })) },
           ]}
         />
       )}

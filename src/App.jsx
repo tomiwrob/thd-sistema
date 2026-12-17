@@ -7,6 +7,7 @@ import Administracion from './pages/Administracion'
 import Dashboard from './pages/Dashboard'
 import Flota from './pages/Flota'
 import Obras from './pages/Obras'
+import RopaEpp from './pages/RopaEpp'
 import { PermisosContext, ROLES } from './permisos'
 
 const SECCIONES = [
@@ -15,6 +16,7 @@ const SECCIONES = [
   { id: 'obras', label: 'Obras' },
   { id: 'stock', label: 'Stock cañería' },
   { id: 'equipos', label: 'Herramientas' },
+  { id: 'ropa', label: 'Ropa y EPP', soloEditores: true },
   { id: 'vehiculos', label: 'Flota' },
   { id: 'admin', label: 'Administración' },
 ]
@@ -149,7 +151,7 @@ export default function App() {
           <img src="/logo-thd.png" alt="THD Argentina" />
         </button>
         <nav className="side-nav">
-          {SECCIONES.map((s) => (
+          {SECCIONES.filter((s) => !s.soloEditores || puedeEditar).map((s) => (
             <button key={s.id} className={seccion === s.id ? 'active' : ''} onClick={() => ir(s.id)}>
               {s.label}
               {s.id === 'parte' && porConfirmar > 0 && (
@@ -184,6 +186,7 @@ export default function App() {
         {seccion === 'obras' && <Obras />}
         {seccion === 'vehiculos' && <Flota usuario={usuario} />}
         {seccion === 'admin' && <Administracion />}
+        {seccion === 'ropa' && puedeEditar && <RopaEpp usuario={usuario} />}
       </main>
     </div>
     </PermisosContext.Provider>

@@ -93,23 +93,7 @@ function DetalleEquipo({ equipoId, sec }) {
       />
     )
 
-  if (sec === 'EPP')
-    return (
-      <CrudTable
-        title="Elementos de protección personal (EPP)"
-        table="epp"
-        order="fecha_entrega"
-        ascending={false}
-        fixed={{ equipo_id: equipoId }}
-        fields={[
-          { key: 'elemento', label: 'Elemento (casco, botines, guantes…)', required: true },
-          { key: 'cantidad', label: 'Cantidad', type: 'number', required: true, default: 1 },
-          { key: 'talle', label: 'Talle' },
-          { key: 'personal_id', label: 'Entregado a', type: 'select', options: opciones(personal.rows, nombreCompleto) },
-          { key: 'fecha_entrega', label: 'Fecha de entrega', type: 'date' },
-        ]}
-      />
-    )
+  if (sec === 'EPP') return <EppEquipo equipoId={equipoId} personal={personal.rows} />
 
   if (sec === 'Cubiertas')
     return (
@@ -194,13 +178,16 @@ function BotonExportar({ centro, equipos }) {
     setCargando(true)
     const ids = equipos.map((e) => e.id)
     const nombreEq = (id) => equipos.find((e) => e.id === id)?.nombre || ''
-    const [h, ep, pe, ve, ma] = await Promise.all([
+    const [h, ep, pe, ve, ma, ro, pr] = await Promise.all([
       supabase.from('herramientas').select('*').in('equipo_id', ids).order('nombre'),
       supabase.from('epp').select('*').in('equipo_id', ids),
       supabase.from('personal').select('*'),
       supabase.from('vehiculos').select('*').in('equipo_id', ids),
       supabase.from('maquinas').select('*').in('equipo_id', ids),
+      supabase.from('ropa_movimientos').select('*').eq('tipo', 'entrega').in('equipo_id', ids).order('fecha', { ascending: false }),
+      supabase.from('ropa_productos').select('*'),
     ])
+    const prod = (id) => (pr.data || []).find((p) => p.id === id)
     const vIds = (ve.data || []).map((v) => v.id)
     const mIds = (ma.data || []).map((m) => m.id)
     const [cu, ac] = await Promise.all([
@@ -218,7 +205,17 @@ function BotonExportar({ centro, equipos }) {
         Cantidad: Number(r.cantidad),
         Observaciones: r.observaciones || '',
       })),
-      EPP: (ep.data || []).map((r) => ({
+      'Ropa y EPP entregados': (ro.data || []).map((r) => ({
+        Equipo: nombreEq(r.equipo_id),
+        Fecha: fmtFecha(r.fecha),
+        'Entregado a': nombreCompleto(per(r.personal_id)),
+        CUIL: per(r.personal_id)?.cuil || '',
+        Producto: prod(r.producto_id)?.nombre || '',
+        'Tipo / modelo': prod(r.producto_id)?.tipo_modelo || '',
+        Talle: r.talle,
+        Cantidad: r.cantidad,
+      })),
+      'EPP (historial anterior)': (ep.data || []).map((r) => ({
         Equipo: nombreEq(r.equipo_id),
         Elemento: r.elemento,
         Cantidad: Number(r.cantidad),
@@ -254,5 +251,101 @@ function BotonExportar({ centro, equipos }) {
     <button className="btn" onClick={exportar} disabled={cargando || !equipos.length}>
       {cargando ? 'Generando…' : '⬇ Excel del centro de costo'}
     </button>
+  )
+}
+
+/** Ropa y EPP entregados al personal del equipo (se cargan en "Ropa y EPP"). */
+function EppEquipo({ equipoId, personal }) {
+  const [entregas, setEntregas] = useState([])
+  const [productos, setProductos] = useState([])
+  const [viejos, setViejos] = useState([])
+  const [verViejos, setVerViejos] = useState(false)
+  const [cargando, setCargando] = useState(true)
+  useEffect(() => {
+    if (!equipoId) return
+    setCargando(true)
+    Promise.all([
+      supabase.from('ropa_movimientos').select('*').eq('tipo', 'entrega').eq('equipo_id', equipoId).order('fecha', { ascending: false }),
+      supabase.from('ropa_productos').select('id,nombre,tipo_modelo'),
+      supabase.from('epp').select('*').eq('equipo_id', equipoId).order('fecha_entrega', { ascending: false }),
+    ]).then(([e, p, v]) => {
+      setEntregas(e.data || [])
+      setProductos(p.data || [])
+      setViejos(v.data || [])
+      setCargando(false)
+    })
+  }, [equipoId])
+  const per = (id) => personal.find((p) => p.id === id)
+  const prod = (id) => productos.find((p) => p.id === id)
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h3>Ropa de trabajo y EPP entregados</h3>
+      </div>
+      <p className="muted small">Las entregas se cargan desde el depósito, en la sección “Ropa y EPP” (administradores).</p>
+      {cargando ? (
+        <p className="muted">Cargando…</p>
+      ) : !entregas.length ? (
+        <p className="muted">Todavía no hay entregas al personal de este equipo.</p>
+      ) : (
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Fecha</th>
+                <th>Persona</th>
+                <th>Producto</th>
+                <th>Talle</th>
+                <th>Cantidad</th>
+              </tr>
+            </thead>
+            <tbody>
+              {entregas.map((r) => (
+                <tr key={r.id}>
+                  <td data-label="Fecha">{fmtFecha(r.fecha)}</td>
+                  <td data-label="Persona">{nombreCompleto(per(r.personal_id)) || '—'}</td>
+                  <td data-label="Producto">{[prod(r.producto_id)?.nombre, prod(r.producto_id)?.tipo_modelo].filter(Boolean).join(' · ')}</td>
+                  <td data-label="Talle">{r.talle}</td>
+                  <td data-label="Cantidad">{r.cantidad}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {viejos.length > 0 && (
+        <>
+          <button className="btn ghost small" onClick={() => setVerViejos((v) => !v)}>
+            {verViejos ? '▾' : '▸'} Historial anterior ({viejos.length})
+          </button>
+          {verViejos && (
+            <div className="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Fecha</th>
+                    <th>Elemento</th>
+                    <th>Talle</th>
+                    <th>Cantidad</th>
+                    <th>Entregado a</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {viejos.map((r) => (
+                    <tr key={r.id}>
+                      <td data-label="Fecha">{fmtFecha(r.fecha_entrega)}</td>
+                      <td data-label="Elemento">{r.elemento}</td>
+                      <td data-label="Talle">{r.talle || '—'}</td>
+                      <td data-label="Cantidad">{Number(r.cantidad)}</td>
+                      <td data-label="Entregado a">{nombreCompleto(per(r.personal_id)) || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </>
+      )}
+    </section>
   )
 }

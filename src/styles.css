@@ -460,3 +460,31 @@ tr.fila-detalle td { background: #f7fafd; }
 .centro-chip.on { background: var(--azul); border-color: var(--azul); color: #fff; }
 .centro-chip:disabled { opacity: .6; }
 .sin-centro { font-size: 12px; color: #8a5a00; width: 100%; }
+
+/* ---------- Ropa y EPP ---------- */
+.form-ropa { border: 1px solid var(--celeste); }
+.talles-carga { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 10px; margin: 12px 0; }
+.talles-carga label { display: grid; gap: 4px; }
+.talles-carga label span { font-size: 12px; color: var(--muted); font-weight: 700; }
+.talles-stock { display: flex; flex-wrap: wrap; gap: 6px; }
+.talle-stock { border: 1px solid var(--borde); border-radius: 6px; padding: 3px 8px; font-size: 13px; background: #fff; }
+.talle-stock b { color: var(--muted); font-size: 11px; margin-right: 2px; }
+.talle-stock.bajo { background: #fff4c2; border-color: #f0cf55; }
+.talle-stock.cero { background: #fde5e2; border-color: #f0a79d; color: #a52a1c; }
+.ropa-bajo { margin-bottom: 12px; }
+.talles-persona { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin: 14px 0 8px; padding: 12px; background: #fafcfe; border: 1px solid var(--borde); border-radius: 10px; }
+.talles-persona .lbl { width: 100%; }
+.talles-persona label { display: grid; gap: 4px; }
+.talles-persona label span { font-size: 12px; color: var(--muted); font-weight: 600; }
+.renov-persona { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 8px 0 12px; }
+.lineas-entrega { width: 100%; margin: 8px 0; }
+.lineas-entrega td { padding: 4px 6px; }
+.lineas-entrega select, .lineas-entrega input { width: 100%; }
+.lineas-entrega td.falta { color: #a52a1c; font-weight: 700; }
+.obs-entrega { display: grid; gap: 4px; margin-top: 12px; }
+.obs-entrega span { font-size: 13px; color: var(--muted); font-weight: 600; }
+.entrega-items { display: flex; flex-wrap: wrap; gap: 6px; }
+.entrega-item { border: 1px solid var(--borde); border-radius: 99px; padding: 2px 4px 2px 10px; font-size: 13px; display: inline-flex; align-items: center; gap: 4px; }
+.entrega-item button { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 15px; }
+.entrega-item button:hover { color: #a52a1c; }
+.leyenda-renov { margin-top: 10px; font-size: 12px; }
