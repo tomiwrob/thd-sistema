@@ -623,11 +623,11 @@ function NuevoParte({ datos, usuario, onListo }) {
           }}
         />
         <p className="muted small">
-          Obligatoria. Sacala en el momento, desde la obra, con la cámara del celular: que se vea el lugar y el equipo trabajando.
-          Al sacarla se registra la ubicación GPS del celular.
+          Obligatoria. Sacala con la cámara o elegila de la galería: que se vea el lugar y el equipo trabajando. Al agregarla se registra la
+          ubicación GPS del celular en ese momento.
         </p>
         <div className={`gps ${gps.estado}`}>
-          {gps.estado === 'nada' && <span>📍 La ubicación se registra al sacar la foto.</span>}
+          {gps.estado === 'nada' && <span>📍 La ubicación se registra al agregar la foto.</span>}
           {gps.estado === 'buscando' && <span>📍 Buscando ubicación GPS…</span>}
           {gps.estado === 'ok' && (
             <span>
@@ -696,20 +696,36 @@ function SelectorFotos({ label, files, onChange, camara }) {
     <div className="foto-box">
       <div className="foto-head">
         <strong>{label}</strong>
-        <label className={`btn small ${camara ? 'primary' : ''}`}>
-          {camara ? '📷 Sacar foto' : '+ Fotos'}
-          <input
-            type="file"
-            accept="image/*"
-            capture={camara ? 'environment' : undefined}
-            multiple={!camara}
-            hidden
-            onChange={(e) => {
-              onChange([...files, ...Array.from(e.target.files || [])])
-              e.target.value = ''
-            }}
-          />
-        </label>
+        <div className="foto-botones">
+          {camara && (
+            <label className="btn small primary">
+              📷 Sacar foto
+              <input
+                type="file"
+                accept="image/*"
+                capture="environment"
+                hidden
+                onChange={(e) => {
+                  onChange([...files, ...Array.from(e.target.files || [])])
+                  e.target.value = ''
+                }}
+              />
+            </label>
+          )}
+          <label className={`btn small ${camara ? 'ghost' : ''}`}>
+            {camara ? '🖼 Elegir de la galería' : '+ Fotos'}
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              onChange={(e) => {
+                onChange([...files, ...Array.from(e.target.files || [])])
+                e.target.value = ''
+              }}
+            />
+          </label>
+        </div>
       </div>
       {files.length === 0 ? (
         <p className="muted small">Sin fotos</p>
