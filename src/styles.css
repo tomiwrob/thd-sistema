@@ -507,3 +507,18 @@ tr.fila-detalle td { background: #f7fafd; }
 .foto-botones { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .buscador-tabla { display: flex; align-items: center; gap: 10px; margin: 4px 0 12px; }
 .buscador-tabla input { max-width: 380px; width: 100%; }
+
+/* ---------- Obras: nombre, caños y largo ---------- */
+.obra-nombre { font-size: 13px; font-weight: 600; color: var(--azul); white-space: normal; max-width: 220px; line-height: 1.25; }
+.obra-cliente { margin-top: 2px; }
+.canos-lista { display: grid; gap: 2px; font-size: 13px; white-space: nowrap; }
+.largo-lista { margin-top: 4px; font-weight: 700; font-size: 13px; }
+.config-canos { margin-top: 14px; padding: 12px; border: 1px solid var(--borde); border-radius: 10px; background: #fff; display: grid; gap: 8px; }
+.config-canos-head { display: flex; justify-content: space-between; align-items: end; gap: 12px; flex-wrap: wrap; }
+.largo-obra { display: grid; gap: 4px; }
+.largo-obra > span:first-child { font-size: 13px; color: var(--muted); font-weight: 600; }
+.input-unidad { display: inline-flex; align-items: center; gap: 6px; }
+.input-unidad input { width: 120px; }
+.input-unidad em { font-style: normal; color: var(--muted); }
+.fila-cano { display: grid; grid-template-columns: 80px auto 1fr auto; gap: 8px; align-items: center; max-width: 480px; }
+.fila-cano .por { color: var(--muted); font-weight: 700; }

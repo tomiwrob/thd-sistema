@@ -87,8 +87,18 @@ export async function comprimirImagen(file, max = 1600, calidad = 0.8) {
 }
 
 /** Nombre corto de una obra: "N° 123 · Ubicación" (las obras viejas usan su nombre). */
-export const nombreObra = (o) =>
-  !o ? '' : o.numero ? `N° ${o.numero}${o.ubicacion ? ` · ${o.ubicacion}` : ''}` : o.nombre || o.ubicacion || ''
+export const nombreObra = (o) => {
+  if (!o) return ''
+  const detalle = o.nombre_obra || o.ubicacion
+  return o.numero ? `N° ${o.numero}${detalle ? ` · ${detalle}` : ''}` : o.nombre_obra || o.nombre || o.ubicacion || ''
+}
+
+/** "2 × PEAD PN8 160mm + 1 × Rollo tritubo" */
+export const textoCanos = (conf) =>
+  (Array.isArray(conf) ? conf : [])
+    .filter((c) => c?.material && Number(c.cantidad) > 0)
+    .map((c) => `${Number(c.cantidad)} × ${c.material}`)
+    .join(' + ')
 
 /** Días que pasan entre que se finaliza una obra y se borran su documentación y las fotos de sus partes. */
 export const DIAS_LIMPIEZA = 30

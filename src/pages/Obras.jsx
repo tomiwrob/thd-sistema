@@ -3,7 +3,7 @@ import { traducirError } from '../components/CrudTable'
 import DocumentosObra from '../components/DocumentosObra'
 import { supabase } from '../supabase'
 import { usePermisos } from '../permisos'
-import { DIAS_LIMPIEZA, claveCliente, exportarExcel, fechaLimpieza, fmtFecha, hoy, useRows } from '../util'
+import { DIAS_LIMPIEZA, MATERIALES, claveCliente, exportarExcel, fechaLimpieza, fmtFecha, hoy, textoCanos, useRows } from '../util'
 
 /** Acepta links de Google Maps (maps.google, google.com/maps, goo.gl, maps.app.goo.gl) o coordenadas "-34.6, -58.4". */
 export function linkMaps(v) {
@@ -16,7 +16,7 @@ export function linkMaps(v) {
   return null
 }
 
-const vacia = () => ({ numero: '', ubicacion: '', cliente: '', centro_costo_id: '', supervisor_id: '', fecha: '', fecha_fin: '', maps_url: '', estado: 'a_realizar' })
+const vacia = () => ({ numero: '', ubicacion: '', cliente: '', centro_costo_id: '', supervisor_id: '', fecha: '', fecha_fin: '', maps_url: '', estado: 'a_realizar', nombre_obra: '', largo_m: '', configuracion_canos: [] })
 
 export const ESTADOS_OBRA = {
   activa: { label: 'ACTIVA', orden: 0 },
@@ -80,7 +80,7 @@ export default function Obras() {
     .filter(
       (o) =>
         !t ||
-        [o.numero, o.ubicacion, o.cliente, o.nombre, centro(o.centro_costo_id)?.codigo].some((x) =>
+        [o.numero, o.nombre_obra, o.ubicacion, o.cliente, o.nombre, centro(o.centro_costo_id)?.codigo].some((x) =>
           String(x || '').toLowerCase().includes(t),
         ),
     )
@@ -104,6 +104,9 @@ export default function Obras() {
     const maps = linkMaps(form.maps_url)
     if (maps === null) return setMsg('El link de Google Maps no es válido. Pegá el link que da “Compartir” en Google Maps (empieza con https://).')
     if (form.fecha && form.fecha_fin && form.fecha_fin < form.fecha) return setMsg('La fecha de fin no puede ser anterior a la de inicio.')
+    if (form.largo_m !== '' && form.largo_m !== null && !(Number(form.largo_m) >= 0)) return setMsg('El largo de obra tiene que ser un número de metros.')
+    if ((form.configuracion_canos || []).some((c) => (c.material && !(Number(c.cantidad) > 0)) || (!c.material && c.cantidad)))
+      return setMsg('En la configuración de caños, completá diámetro y cantidad de cada fila (o borrá la fila).')
     let estadoFinal = form.estado || 'activa'
     if (estadoFinal === 'activa' && form.fecha && form.fecha > hoy()) {
       if (window.confirm(`La fecha de inicio (${fmtFecha(form.fecha)}) todavía no llegó. ¿La cargo como “A realizar”?\n\nAceptar: A realizar · Cancelar: dejarla Activa`))
@@ -124,8 +127,13 @@ export default function Obras() {
       fecha: form.fecha || null,
       fecha_fin: form.fecha_fin || null,
       maps_url: maps || null,
+      nombre_obra: form.nombre_obra?.trim() || null,
+      largo_m: form.largo_m === '' || form.largo_m === null ? null : Number(form.largo_m),
+      configuracion_canos: (form.configuracion_canos || [])
+        .filter((c) => c.material && Number(c.cantidad) > 0)
+        .map((c) => ({ material: c.material, cantidad: Number(c.cantidad) })),
       ...(estadoObra(form) === 'finalizada' ? {} : { estado: estadoFinal }),
-      nombre: `${form.numero.trim()} - ${form.ubicacion.trim()}`,
+      nombre: `${form.numero.trim()} - ${form.nombre_obra?.trim() || form.ubicacion.trim()}`,
     }
     const { error } = form.id
       ? await supabase.from('obras').update(fila).eq('id', form.id)
@@ -185,6 +193,9 @@ export default function Obras() {
     exportarExcel(`Obras_${hoy()}.xlsx`, {
       Obras: lista.map((o) => ({
         'N° de obra': o.numero || '',
+        'Nombre de obra': o.nombre_obra || '',
+        'Configuración de caños': textoCanos(o.configuracion_canos),
+        'Largo de obra (m)': o.largo_m ?? '',
         Ubicación: o.ubicacion || o.nombre || '',
         Cliente: o.cliente || '',
         'Centro de costo': centro(o.centro_costo_id)?.codigo || '',
@@ -223,6 +234,10 @@ export default function Obras() {
             <label>
               <span>N° de obra *</span>
               <input required value={form.numero} onChange={(e) => set('numero', e.target.value)} autoFocus />
+            </label>
+            <label>
+              <span>Nombre de obra</span>
+              <input value={form.nombre_obra || ''} onChange={(e) => set('nombre_obra', e.target.value)} placeholder="Ej.: Cruce Alimentadores CR Puertos del Lago" />
             </label>
             <label>
               <span>Ubicación *</span>
@@ -285,6 +300,58 @@ export default function Obras() {
               <input type="date" value={form.fecha_fin || ''} min={form.fecha || undefined} onChange={(e) => set('fecha_fin', e.target.value)} />
             </label>
           </div>
+          <div className="config-canos">
+            <div className="config-canos-head">
+              <span className="lbl">Configuración de caños</span>
+              <label className="largo-obra">
+                <span>Largo de obra</span>
+                <span className="input-unidad">
+                  <input type="number" min="0" step="0.1" inputMode="decimal" value={form.largo_m ?? ''} onChange={(e) => set('largo_m', e.target.value)} />
+                  <em>m</em>
+                </span>
+              </label>
+            </div>
+            {(form.configuracion_canos || []).map((c, i) => (
+              <div key={i} className="fila-cano">
+                <input
+                  type="number"
+                  min="1"
+                  step="1"
+                  inputMode="numeric"
+                  aria-label="Cantidad"
+                  value={c.cantidad}
+                  onChange={(e) => set('configuracion_canos', form.configuracion_canos.map((x, j) => (j === i ? { ...x, cantidad: e.target.value } : x)))}
+                />
+                <span className="por">×</span>
+                <select
+                  aria-label="Diámetro"
+                  value={c.material}
+                  onChange={(e) => set('configuracion_canos', form.configuracion_canos.map((x, j) => (j === i ? { ...x, material: e.target.value } : x)))}
+                >
+                  <option value="">— Diámetro —</option>
+                  {MATERIALES.map((m) => (
+                    <option key={m}>{m}</option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  className="btn small ghost"
+                  title="Quitar"
+                  onClick={() => set('configuracion_canos', form.configuracion_canos.filter((_, j) => j !== i))}
+                >
+                  ×
+                </button>
+              </div>
+            ))}
+            <button
+              type="button"
+              className="btn small ghost"
+              onClick={() => set('configuracion_canos', [...(form.configuracion_canos || []), { cantidad: 1, material: '' }])}
+            >
+              + Agregar caño
+            </button>
+            {textoCanos(form.configuracion_canos) && <p className="muted small">Se tiende: {textoCanos(form.configuracion_canos)}</p>}
+          </div>
           {!supervisores.length && (
             <p className="aviso">
               Todavía no hay usuarios con rol “Supervisor”. Asignalo en Administración → Usuarios y después elegilo acá.
@@ -321,7 +388,7 @@ export default function Obras() {
         </label>
         <label>
           <span>Buscar</span>
-          <input type="search" placeholder="N°, ubicación, cliente…" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
+          <input type="search" placeholder="N°, nombre, ubicación, cliente…" value={buscar} onChange={(e) => setBuscar(e.target.value)} />
         </label>
         {esSupervisor && (
           <label className="check filtro-check">
@@ -341,9 +408,9 @@ export default function Obras() {
           <table className="tabla-obras">
             <thead>
               <tr>
-                <th>N° obra</th>
-                <th>Ubicación</th>
-                <th>Cliente</th>
+                <th>Obra</th>
+                <th>Ubicación / cliente</th>
+                <th>Caños / largo</th>
                 <th>Centro de costo</th>
                 <th>Supervisor</th>
                 <th>Inicio / fin</th>
@@ -361,6 +428,7 @@ export default function Obras() {
                     <td data-label="N° obra">
                       <div className="obra-num">
                         <strong>{o.numero || '—'}</strong>
+                        {o.nombre_obra && <span className="obra-nombre">{o.nombre_obra}</span>}
                         <CartelObra obra={o} />
                       </div>
                       {estadoObra(o) === 'finalizada' && o.finalizada_at && (
@@ -369,7 +437,7 @@ export default function Obras() {
                         </div>
                       )}
                     </td>
-                    <td data-label="Ubicación">
+                    <td data-label="Ubicación / cliente">
                       {o.ubicacion || o.nombre || '—'}
                       {o.maps_url && (
                         <div>
@@ -378,8 +446,22 @@ export default function Obras() {
                           </a>
                         </div>
                       )}
+                      {o.cliente && <div className="muted small obra-cliente">{o.cliente}</div>}
                     </td>
-                    <td data-label="Cliente">{o.cliente || '—'}</td>
+                    <td data-label="Caños / largo">
+                      {(o.configuracion_canos || []).length ? (
+                        <div className="canos-lista">
+                          {o.configuracion_canos.map((c, i) => (
+                            <span key={i}>
+                              {c.cantidad} × {c.material.replace('PEAD PN8 ', 'PEAD ')}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <span className="muted">—</span>
+                      )}
+                      {o.largo_m !== null && o.largo_m !== undefined && <div className="largo-lista">{Number(o.largo_m).toLocaleString('es-AR')} m</div>}
+                    </td>
                     <td data-label="Centro de costo">{centro(o.centro_costo_id)?.codigo || '—'}</td>
                     <td data-label="Supervisor">{sup ? nombrePerfil(sup) : <span className="muted">Sin asignar</span>}</td>
                     <td data-label="Inicio / fin">
@@ -411,6 +493,9 @@ export default function Obras() {
                               ...vacia(),
                               ...o,
                               numero: o.numero || '',
+                              nombre_obra: o.nombre_obra || '',
+                              largo_m: o.largo_m ?? '',
+                              configuracion_canos: Array.isArray(o.configuracion_canos) ? o.configuracion_canos : [],
                               ubicacion: o.ubicacion || o.nombre || '',
                               centro_costo_id: o.centro_costo_id ? String(o.centro_costo_id) : '',
                               supervisor_id: o.supervisor_id || '',
