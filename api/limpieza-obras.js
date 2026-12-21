@@ -131,7 +131,7 @@ async function limpiar(sb, obra) {
   r.partesPendientes = (partes || []).length - listos.length
   for (let i = 0; i < listos.length; i += 50) {
     const ids = listos.slice(i, i + 50)
-    const { data: fotos } = await sb.from('parte_fotos').select('id, path').in('parte_id', ids).neq('tipo', 'frente_trabajo')
+    const { data: fotos } = await sb.from('parte_fotos').select('id, path').in('parte_id', ids).not('tipo', 'in', '(frente_trabajo,croquis)')
     if (fotos?.length) {
       await borrarArchivos(sb, fotos.map((f) => f.path))
       await sb.from('parte_fotos').delete().in('id', fotos.map((f) => f.id))

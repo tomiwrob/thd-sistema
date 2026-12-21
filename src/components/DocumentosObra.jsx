@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../supabase'
 import { usePermisos } from '../permisos'
-import { nombreObra } from '../util'
+import { fmtFecha, nombreObra } from '../util'
 
 export const CATEGORIAS_DOC = {
   interferencias: 'Interferencias',
@@ -84,6 +84,130 @@ async function preparar(file) {
   return { blob: file, tipo: 'application/pdf', nombre: file.name }
 }
 
+export const TIPOS_DOC_PARTE = {
+  remito_vactor: 'Remitos de vactor',
+  ats: 'ATS',
+  planilla_perforacion: 'Planillas de perforación',
+  croquis: 'Croquis',
+}
+
+/** Documentación que se cargó en los partes diarios de la obra. */
+function DocsPartes({ obra, onCantidad, onVerFoto }) {
+  const [items, setItems] = useState(null)
+  const [filtro, setFiltro] = useState('')
+  const [msg, setMsg] = useState(null)
+
+  useEffect(() => {
+    ;(async () => {
+      const { data: partes, error } = await supabase
+        .from('partes_diarios')
+        .select('id,fecha,usuario,fotos_eliminadas_at')
+        .eq('obra_id', obra.id)
+        .order('fecha', { ascending: false })
+      if (error) return setMsg(error.message)
+      const ids = (partes || []).map((p) => p.id)
+      let fotos = []
+      for (let i = 0; i < ids.length; i += 200) {
+        const { data } = await supabase
+          .from('parte_fotos')
+          .select('id,parte_id,tipo,path,created_at')
+          .in('parte_id', ids.slice(i, i + 200))
+          .in('tipo', Object.keys(TIPOS_DOC_PARTE))
+        fotos = fotos.concat(data || [])
+      }
+      if (fotos.length) {
+        const { data: firmadas } = await supabase.storage.from('fotos').createSignedUrls(
+          fotos.map((f) => f.path),
+          3600,
+        )
+        fotos = fotos.map((f, i) => ({ ...f, url: firmadas?.[i]?.signedUrl }))
+      }
+      const lista = (partes || [])
+        .map((p) => ({ ...p, fotos: fotos.filter((f) => f.parte_id === p.id) }))
+        .filter((p) => p.fotos.length || p.fotos_eliminadas_at)
+      setItems(lista)
+      onCantidad?.(fotos.length)
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [obra.id])
+
+  if (msg) return <p className="error">{msg}</p>
+  if (!items) return <p className="muted">Cargando…</p>
+  const todas = items.flatMap((p) => p.fotos)
+  const cuenta = (t) => todas.filter((f) => f.tipo === t).length
+  const visibles = items
+    .map((p) => ({ ...p, fotos: p.fotos.filter((f) => !filtro || f.tipo === filtro) }))
+    .filter((p) => p.fotos.length || (!filtro && p.fotos_eliminadas_at))
+
+  return (
+    <>
+      <p className="muted small">
+        Remitos de vactor, ATS, planillas de perforación y croquis cargados en los partes diarios de esta obra. Para agregar o corregir, se hace
+        desde el parte.
+      </p>
+      <div className="subtabs docs-filtro">
+        <button className={!filtro ? 'active' : ''} onClick={() => setFiltro('')}>
+          Todos ({todas.length})
+        </button>
+        {Object.entries(TIPOS_DOC_PARTE).map(([k, v]) => (
+          <button key={k} className={filtro === k ? 'active' : ''} onClick={() => setFiltro(k)}>
+            {v} ({cuenta(k)})
+          </button>
+        ))}
+      </div>
+      {!visibles.length ? (
+        <p className="muted">Todavía no hay documentación cargada en los partes de esta obra.</p>
+      ) : (
+        visibles.map((p) => (
+          <div key={p.id} className="docs-parte">
+            <div className="docs-parte-head">
+              <strong>Parte del {fmtFecha(p.fecha)}</strong>
+              {p.usuario && <span className="muted small">{p.usuario}</span>}
+              <a className="btn small ghost" href={`/?parte=${p.id}`} target="_blank" rel="noreferrer">
+                Ver parte
+              </a>
+            </div>
+            {p.fotos_eliminadas_at && (
+              <p className="muted small">
+                Remitos, ATS y planillas borrados automáticamente el {new Date(p.fotos_eliminadas_at).toLocaleDateString('es-AR')}.
+              </p>
+            )}
+            <div className="docs-parte-tipos">
+            {Object.keys(TIPOS_DOC_PARTE)
+              .filter((t) => p.fotos.some((f) => f.tipo === t))
+              .map((t) => (
+                <div key={t} className="docs-parte-tipo">
+                  <span className="docs-parte-lbl">{TIPOS_DOC_PARTE[t]}</span>
+                  <div className="thumbs">
+                    {p.fotos
+                      .filter((f) => f.tipo === t)
+                      .map((f) =>
+                        /\.pdf$/i.test(f.path) ? (
+                          <a key={f.id} className="thumb" href={f.url} target="_blank" rel="noreferrer">
+                            <span className="thumb-pdf">PDF</span>
+                          </a>
+                        ) : (
+                          <button
+                            key={f.id}
+                            type="button"
+                            className="thumb"
+                            onClick={() => onVerFoto({ url: f.url, nombre: `${TIPOS_DOC_PARTE[t]} · parte del ${fmtFecha(p.fecha)}` })}
+                          >
+                            <img src={f.url} alt={TIPOS_DOC_PARTE[t]} loading="lazy" />
+                          </button>
+                        ),
+                      )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        ))
+      )}
+    </>
+  )
+}
+
 export default function DocumentosObra({ obra, onClose, onCambio }) {
   const { puedeEditar } = usePermisos()
   const [docs, setDocs] = useState([])
@@ -96,6 +220,8 @@ export default function DocumentosObra({ obra, onClose, onCambio }) {
   const [estado, setEstado] = useState(null)
   const [msg, setMsg] = useState(null)
   const [verFoto, setVerFoto] = useState(null)
+  const [vista, setVista] = useState('obra') // obra | partes
+  const [cantPartes, setCantPartes] = useState(null)
   const [borradaEl, setBorradaEl] = useState(obra.documentacion_eliminada_at || null)
   const input = useRef(null)
 
@@ -258,6 +384,20 @@ export default function DocumentosObra({ obra, onClose, onCambio }) {
           </button>
         </div>
 
+        <div className="docs-vistas">
+          <button className={vista === 'obra' ? 'active' : ''} onClick={() => setVista('obra')}>
+            📁 Documentación de obra ({docs.length})
+          </button>
+          <button className={vista === 'partes' ? 'active' : ''} onClick={() => setVista('partes')}>
+            📋 De los partes diarios{cantPartes !== null ? ` (${cantPartes})` : ''}
+          </button>
+        </div>
+
+        <div hidden={vista !== 'partes'}>
+          <DocsPartes obra={obra} onCantidad={setCantPartes} onVerFoto={setVerFoto} />
+        </div>
+
+        <div hidden={vista !== 'obra'}>
         {obra.activa === false && obra.finalizada_at && (
           <div className="aviso docs-finalizada">
             <span>
@@ -391,11 +531,12 @@ export default function DocumentosObra({ obra, onClose, onCambio }) {
             </div>
           ))
         )}
+        </div>
       </div>
 
       {verFoto && (
         <div className="visor" onClick={(e) => (e.stopPropagation(), setVerFoto(null))}>
-          <img src={urls[verFoto.id]} alt={verFoto.nombre} />
+          <img src={verFoto.url || urls[verFoto.id]} alt={verFoto.nombre} />
           <div className="visor-pie">{verFoto.nombre} · tocá para cerrar</div>
         </div>
       )}

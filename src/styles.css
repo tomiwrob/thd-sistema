@@ -522,3 +522,18 @@ tr.fila-detalle td { background: #f7fafd; }
 .input-unidad em { font-style: normal; color: var(--muted); }
 .fila-cano { display: grid; grid-template-columns: 80px auto 1fr auto; gap: 8px; align-items: center; max-width: 480px; }
 .fila-cano .por { color: var(--muted); font-weight: 700; }
+
+/* ---------- Documentación de partes en Obras / croquis ---------- */
+.docs-vistas { margin: 10px 0 12px; }
+.docs-parte { border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px; margin-bottom: 10px; background: #fff; }
+.docs-parte-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.docs-parte-head .btn { margin-left: auto; }
+.docs-parte-tipo { display: grid; gap: 4px; margin-top: 6px; }
+.docs-parte-lbl { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+button.thumb { padding: 0; border: 0; background: none; cursor: zoom-in; }
+.thumb-pdf { display: grid; place-items: center; width: 100%; height: 100%; min-height: 64px; background: #fdecea; color: #b42318; font-weight: 800; border-radius: 8px; }
+.docs-partes-n { margin-top: 3px; white-space: nowrap; }
+.docs-vistas { display: flex; gap: 0; border-bottom: 2px solid var(--borde); }
+.docs-vistas button { background: none; border: 0; border-bottom: 3px solid transparent; margin-bottom: -2px; padding: 10px 14px; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; }
+.docs-vistas button.active { color: var(--azul); border-bottom-color: var(--azul); }
+.docs-parte-tipos { display: flex; flex-wrap: wrap; gap: 6px 24px; }

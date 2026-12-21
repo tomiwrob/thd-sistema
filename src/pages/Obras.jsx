@@ -60,12 +60,20 @@ export default function Obras() {
     cargarDocs()
   }, [obras.rows])
 
+  const [docsPartes, setDocsPartes] = useState([])
+
   function cargarDocs() {
     supabase
       .from('obra_documentos')
       .select('id,obra_id')
       .then(({ data }) => setDocs(data || []))
+    supabase
+      .from('parte_fotos')
+      .select('id,partes_diarios!inner(obra_id)')
+      .in('tipo', ['remito_vactor', 'ats', 'planilla_perforacion', 'croquis'])
+      .then(({ data }) => setDocsPartes(data || []))
   }
+  const cantDocsPartes = (obraId) => docsPartes.filter((d) => d.partes_diarios?.obra_id === obraId).length
   const cantDocs = (obraId) => docs.filter((d) => d.obra_id === obraId).length
 
   const supervisores = perfiles.filter((p) => p.rol === 'supervisor')
@@ -207,6 +215,7 @@ export default function Obras() {
         Finalizada: o.finalizada_at ? fmtFecha(String(o.finalizada_at).slice(0, 10)) : '',
         'Partes por confirmar': porConfirmar(o.id),
         'Archivos de documentación': cantDocs(o.id),
+        'Archivos de partes (vactor, ATS, planillas, croquis)': cantDocsPartes(o.id),
       })),
     })
   }
@@ -481,6 +490,11 @@ export default function Obras() {
                       <button className="btn small btn-docs" onClick={() => setDocsDe(o)}>
                         📁 {cantDocs(o.id) ? `${cantDocs(o.id)} archivo${cantDocs(o.id) > 1 ? 's' : ''}` : puedeEditar ? 'Cargar' : 'Ver'}
                       </button>
+                      {cantDocsPartes(o.id) > 0 && (
+                        <div className="muted small docs-partes-n">
+                          + {cantDocsPartes(o.id)} de partes
+                        </div>
+                      )}
                     </td>
                     {puedeEditar && (
                       <td className="acciones acciones-obra">

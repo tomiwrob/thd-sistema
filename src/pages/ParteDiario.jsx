@@ -9,7 +9,9 @@ const TIPOS_FOTO = {
   remito_vactor: 'Remitos de vactor',
   planilla_perforacion: 'Planillas de perforación',
   ats: 'Análisis de tareas seguras (ATS)',
+  croquis: 'Croquis (opcional)',
 }
+const esPdfPath = (path) => /\.pdf$/i.test(path || '')
 
 const inicioMes = () => hoy().slice(0, 8) + '01'
 
@@ -337,7 +339,7 @@ function NuevoParte({ datos, usuario, onListo }) {
   })
   const [presentes, setPresentes] = useState([]) // [{ personal_id, nombre, apellido, cuil }]
   const [extra, setExtra] = useState({ nombre: '', apellido: '', cuil: '' })
-  const [archivos, setArchivos] = useState({ frente_trabajo: [], remito_vactor: [], planilla_perforacion: [], ats: [] })
+  const [archivos, setArchivos] = useState({ frente_trabajo: [], remito_vactor: [], planilla_perforacion: [], ats: [], croquis: [] })
   const [gps, setGps] = useState({ estado: 'nada' }) // nada | buscando | ok | error
 
   async function tomarUbicacion() {
@@ -453,9 +455,11 @@ function NuevoParte({ datos, usuario, onListo }) {
     for (let i = 0; i < lista.length; i++) {
       const { tipo, file } = lista[i]
       setEstado(`Subiendo fotos ${i + 1} de ${lista.length}…`)
-      const { blob, ext } = await comprimirImagen(file)
+      const { blob, ext } = await comprimirImagen(file, tipo === 'croquis' ? 2560 : 1600, tipo === 'croquis' ? 0.85 : 0.8)
       const path = `partes/${parte.id}/${tipo}-${Date.now()}-${i}.${ext}`
-      const up = await supabase.storage.from('fotos').upload(path, blob, { contentType: blob.type || 'image/jpeg' })
+      const up = await supabase.storage
+        .from('fotos')
+        .upload(path, blob, { contentType: blob.type || (ext === 'pdf' ? 'application/pdf' : 'image/jpeg') })
       if (up.error) {
         fallos.push(file.name)
         continue
@@ -662,6 +666,8 @@ function NuevoParte({ datos, usuario, onListo }) {
               label={label}
               files={archivos[tipo]}
               onChange={(fs) => setArchivos((a) => ({ ...a, [tipo]: fs }))}
+              accept={tipo === 'croquis' ? 'image/*,application/pdf,.pdf' : undefined}
+              ayuda={tipo === 'croquis' ? 'Foto, imagen o PDF del croquis' : undefined}
             />
           ))}
       </div>
@@ -688,8 +694,9 @@ function NuevoParte({ datos, usuario, onListo }) {
   )
 }
 
-function SelectorFotos({ label, files, onChange, camara }) {
+function SelectorFotos({ label, files, onChange, camara, accept = 'image/*', ayuda }) {
   const previews = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files])
+  const esPdf = (f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews])
 
   return (
@@ -713,10 +720,10 @@ function SelectorFotos({ label, files, onChange, camara }) {
             </label>
           )}
           <label className={`btn small ${camara ? 'ghost' : ''}`}>
-            {camara ? '🖼 Elegir de la galería' : '+ Fotos'}
+            {camara ? '🖼 Elegir de la galería' : accept.includes('pdf') ? '+ Archivos' : '+ Fotos'}
             <input
               type="file"
-              accept="image/*"
+              accept={accept}
               multiple
               hidden
               onChange={(e) => {
@@ -728,12 +735,12 @@ function SelectorFotos({ label, files, onChange, camara }) {
         </div>
       </div>
       {files.length === 0 ? (
-        <p className="muted small">Sin fotos</p>
+        <p className="muted small">{ayuda || 'Sin fotos'}</p>
       ) : (
         <div className="thumbs">
           {previews.map((u, i) => (
             <div key={u} className="thumb">
-              <img src={u} alt="" />
+              {esPdf(files[i]) ? <span className="thumb-pdf" title={files[i].name}>PDF</span> : <img src={u} alt="" />}
               <button type="button" onClick={() => onChange(files.filter((_, j) => j !== i))}>
                 ×
               </button>
@@ -858,8 +865,8 @@ function VerParte({ id, datos, onVolver }) {
       {parte.fotos_eliminadas_at && (
         <p className="aviso">
           Las fotos de remitos, planillas de perforación y ATS se borraron automáticamente el{' '}
-          {new Date(parte.fotos_eliminadas_at).toLocaleDateString('es-AR')}, 30 días después de finalizar la obra. Se conserva la foto del
-          frente de trabajo.
+          {new Date(parte.fotos_eliminadas_at).toLocaleDateString('es-AR')}, 30 días después de finalizar la obra. Se conservan la foto del
+          frente de trabajo y el croquis.
         </p>
       )}
 
@@ -869,12 +876,12 @@ function VerParte({ id, datos, onVolver }) {
         return (
           <div key={tipo}>
             <h4>
-              {label} ({fs.length})
+              {label.replace(' (opcional)', '')} ({fs.length})
             </h4>
             <div className="thumbs big">
               {fs.map((f) => (
                 <a key={f.id} href={f.url} target="_blank" rel="noreferrer" className="thumb">
-                  <img src={f.url} alt={label} loading="lazy" />
+                  {esPdfPath(f.path) ? <span className="thumb-pdf">PDF</span> : <img src={f.url} alt={label} loading="lazy" />}
                 </a>
               ))}
             </div>
