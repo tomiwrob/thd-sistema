@@ -38,7 +38,7 @@ export default function Obras() {
   const [perfiles, setPerfiles] = useState([])
   const [pendientes, setPendientes] = useState([])
   const [estado, setEstado] = useState('')
-  const [soloMias, setSoloMias] = useState(esSupervisor)
+  const [soloMias, setSoloMias] = useState(false)
   const [buscar, setBuscar] = useState('')
   const [form, setForm] = useState(null) // null | { ...obra }
   const [guardando, setGuardando] = useState(false)

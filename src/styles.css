@@ -505,3 +505,5 @@ tr.fila-detalle td { background: #f7fafd; }
 .aviso-espacio { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
 .aviso-espacio.rojo { background: #fde5e2; border-color: #f0a79d; }
 .foto-botones { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+.buscador-tabla { display: flex; align-items: center; gap: 10px; margin: 4px 0 12px; }
+.buscador-tabla input { max-width: 380px; width: 100%; }

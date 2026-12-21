@@ -8,7 +8,19 @@ import { usePuedeEditar } from '../permisos'
  * fields: [{ key, label, type: 'text'|'number'|'date'|'select'|'textarea', options, required, hideInList }]
  * fixed: valores fijos que se agregan al guardar y filtran la lista (ej. { equipo_id: 3 })
  */
-export default function CrudTable({ title, table, fields, fixed = {}, order = 'id', ascending = true, empty, onChange, onVer, verLabel = 'Ver' }) {
+const normalizar = (t) =>
+  String(t ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[\s.\-_]+/g, '')
+
+/**
+ * buscar (opcional): { placeholder, texto: (fila) => texto donde buscar }.
+ * Compara sin mayúsculas, acentos, espacios, puntos ni guiones (patentes "AB 123 CD" = "ab123cd").
+ */
+export default function CrudTable({ title, table, fields, fixed = {}, order = 'id', ascending = true, empty, onChange, onVer, verLabel = 'Ver', buscar }) {
+  const [busqueda, setBusqueda] = useState('')
   const puedeEditar = usePuedeEditar()
   const { rows, loading, error, reload } = useRows(table, { order, ascending, filter: fixed })
   const vacio = () => Object.fromEntries(fields.map((f) => [f.key, f.default ?? '']))
@@ -106,6 +118,9 @@ export default function CrudTable({ title, table, fields, fixed = {}, order = 'i
 
   const visibles = fields.filter((f) => !f.hideInList)
 
+  const clave = normalizar(busqueda)
+  const filas = buscar && clave ? rows.filter((r) => normalizar(buscar.texto(r)).includes(clave) || r.id === editId) : rows
+
   return (
     <section className="card">
       <div className="card-head">
@@ -133,10 +148,23 @@ export default function CrudTable({ title, table, fields, fixed = {}, order = 'i
       {msg && <p className="error">{msg}</p>}
       {error && <p className="error">{error}</p>}
 
+      {buscar && rows.length > 0 && (
+        <div className="buscador-tabla">
+          <input type="search" placeholder={buscar.placeholder || 'Buscar…'} value={busqueda} onChange={(e) => setBusqueda(e.target.value)} />
+          {busqueda && (
+            <span className="muted small">
+              {filas.length} de {rows.length}
+            </span>
+          )}
+        </div>
+      )}
+
       {loading ? (
         <p className="muted">Cargando…</p>
       ) : rows.length === 0 ? (
         <p className="muted">{empty || 'Todavía no hay registros.'}</p>
+      ) : filas.length === 0 ? (
+        <p className="muted">Nada coincide con “{busqueda}”.</p>
       ) : (
         <div className="table-wrap">
           <table>
@@ -149,7 +177,7 @@ export default function CrudTable({ title, table, fields, fixed = {}, order = 'i
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) =>
+              {filas.map((r) =>
                 r.id === editId ? (
                   <tr key={r.id} className="fila-edicion">
                     <td colSpan={visibles.length + 1} className="celda-edicion">

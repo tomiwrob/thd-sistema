@@ -47,6 +47,16 @@ export default function Administracion() {
       }
     })
 
+  const centroDe = (id) => {
+    const c = centros.rows.find((x) => x.id === id)
+    return c ? `${c.codigo} ${c.nombre}` : ''
+  }
+  const equipoDe = (id) => equipos.rows.find((x) => x.id === id)?.nombre || ''
+  const personaDe = (id) => {
+    const p = personal.rows.find((x) => x.id === id)
+    return p ? `${p.apellido} ${p.nombre} ${p.nombre} ${p.apellido}` : ''
+  }
+
   return (
     <div>
       <p className="intro">
@@ -70,6 +80,7 @@ export default function Administracion() {
           title="Centros de costo"
           table="centros_costo"
           order="codigo"
+          buscar={{ placeholder: 'Buscar por código o nombre…', texto: (r) => `${r.codigo} ${r.nombre}` }}
           onChange={centros.reload}
           fields={[
             { key: 'codigo', label: 'Código', required: true },
@@ -83,6 +94,7 @@ export default function Administracion() {
           title="Equipos"
           table="equipos"
           order="nombre"
+          buscar={{ placeholder: 'Buscar equipo o centro de costo…', texto: (r) => `${r.nombre} ${centroDe(r.centro_costo_id)}` }}
           onChange={equipos.reload}
           onVer={(e) => setVerEquipo(e.id)}
           verLabel="Ver personal"
@@ -100,6 +112,10 @@ export default function Administracion() {
           title="Personal"
           table="personal"
           order="apellido"
+          buscar={{
+            placeholder: 'Buscar por nombre, apellido o CUIL…',
+            texto: (r) => `${r.apellido} ${r.nombre} | ${r.nombre} ${r.apellido} | ${r.cuil || ''} | ${r.funcion || ''} | ${equipoDe(r.equipo_id)}`,
+          }}
           onChange={personal.reload}
           fields={[
             { key: 'apellido', label: 'Apellido', required: true },
@@ -119,6 +135,10 @@ export default function Administracion() {
           title="Vehículos"
           table="vehiculos"
           order="marca"
+          buscar={{
+            placeholder: 'Buscar por patente, marca, modelo o chofer…',
+            texto: (r) => `${r.patente || ''} | ${r.marca || ''} ${r.modelo || ''} | ${personaDe(r.chofer_id)} | ${equipoDe(r.equipo_id)}`,
+          }}
           fields={[
             { key: 'marca', label: 'Marca', required: true },
             { key: 'modelo', label: 'Modelo' },
@@ -135,6 +155,7 @@ export default function Administracion() {
           title="Máquinas"
           table="maquinas"
           order="descripcion"
+          buscar={{ placeholder: 'Buscar máquina, n° de serie o equipo…', texto: (r) => `${r.descripcion} | ${r.identificacion || ''} | ${equipoDe(r.equipo_id)}` }}
           fields={[
             { key: 'descripcion', label: 'Máquina', required: true },
             { key: 'identificacion', label: 'N° interno / serie' },
