@@ -9,15 +9,15 @@ export const CATEGORIAS_DOC = {
   fotos: 'Fotos',
   permisos: 'Permisos',
 }
-const MAX_MB = 50
-const ACEPTA = '.pdf,.jpg,.jpeg,.png,.heic,.heif,application/pdf,image/jpeg,image/png,image/heic,image/heif'
+export const MAX_MB = 50
+export const ACEPTA = '.pdf,.jpg,.jpeg,.png,.heic,.heif,application/pdf,image/jpeg,image/png,image/heic,image/heif'
 const LADO_MAX = 2560
 
 const extension = (nombre) => (nombre.split('.').pop() || '').toLowerCase()
 const esHeic = (f) => /heic|heif/i.test(f.type) || ['heic', 'heif'].includes(extension(f.name))
 const esImagen = (tipo) => /^image\/(jpeg|png|webp|gif)/.test(tipo || '')
 const esPdf = (tipo, nombre) => tipo === 'application/pdf' || extension(nombre) === 'pdf'
-const permitido = (f) => esHeic(f) || ['pdf', 'jpg', 'jpeg', 'png'].includes(extension(f.name))
+export const permitido = (f) => esHeic(f) || ['pdf', 'jpg', 'jpeg', 'png'].includes(extension(f.name))
 
 export function fmtPeso(b) {
   if (!b && b !== 0) return ''
@@ -44,7 +44,7 @@ async function achicar(blob, tipoSalida = 'image/jpeg') {
 }
 
 /** Prepara el archivo para subir: HEIC → JPG, fotos achicadas, PDF tal cual. */
-async function preparar(file) {
+export async function preparar(file) {
   const base = file.name.replace(/\.[^.]+$/, '')
   if (esHeic(file)) {
     let jpg

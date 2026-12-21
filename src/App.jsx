@@ -7,6 +7,7 @@ import Administracion from './pages/Administracion'
 import Dashboard from './pages/Dashboard'
 import Flota from './pages/Flota'
 import Obras from './pages/Obras'
+import Visitas from './pages/Visitas'
 import RopaEpp from './pages/RopaEpp'
 import { PermisosContext, ROLES } from './permisos'
 
@@ -14,6 +15,7 @@ const SECCIONES = [
   { id: 'inicio', label: 'Resumen' },
   { id: 'parte', label: 'Parte diario' },
   { id: 'obras', label: 'Obras' },
+  { id: 'visitas', label: 'Visita de obra', roles: ['editor', 'supervisor'] },
   { id: 'stock', label: 'Stock cañería' },
   { id: 'equipos', label: 'Herramientas' },
   { id: 'ropa', label: 'Ropa y EPP', soloEditores: true },
@@ -25,6 +27,7 @@ export default function App() {
   const [session, setSession] = useState(undefined)
   const [seccion, setSeccion] = useState(() => {
     if (new URLSearchParams(window.location.search).get('parte')) return 'parte'
+    if (new URLSearchParams(window.location.search).get('visita')) return 'visitas'
     const s = localStorageGet('seccion')
     return SECCIONES.some((x) => x.id === s) ? s : 'inicio'
   })
@@ -116,6 +119,24 @@ export default function App() {
     })()
   }, [userId, perfil, seccion, cambiosPartes])
 
+  // Aviso para los supervisores: visitas de obra asignadas sin completar
+  const [visitasPend, setVisitasPend] = useState(0)
+  const [cambiosVisitas, setCambiosVisitas] = useState(0)
+  useEffect(() => {
+    const avisar = () => setCambiosVisitas((n) => n + 1)
+    window.addEventListener('visitas-cambiaron', avisar)
+    return () => window.removeEventListener('visitas-cambiaron', avisar)
+  }, [])
+  useEffect(() => {
+    if (!userId || perfil?.rol !== 'supervisor') return setVisitasPend(0)
+    supabase
+      .from('visitas_obra')
+      .select('id', { count: 'exact', head: true })
+      .eq('supervisor_id', userId)
+      .eq('estado', 'pendiente')
+      .then(({ count }) => setVisitasPend(count || 0))
+  }, [userId, perfil, seccion, cambiosVisitas])
+
   if (!configurado) return <FaltaConfig />
   if (session === undefined) return <div className="center muted">Cargando…</div>
   if (!session) return <Login />
@@ -151,12 +172,17 @@ export default function App() {
           <img src="/logo-thd.png" alt="THD Argentina" />
         </button>
         <nav className="side-nav">
-          {SECCIONES.filter((s) => !s.soloEditores || puedeEditar).map((s) => (
+          {SECCIONES.filter((s) => (!s.soloEditores || puedeEditar) && (!s.roles || s.roles.includes(perfil.rol))).map((s) => (
             <button key={s.id} className={seccion === s.id ? 'active' : ''} onClick={() => ir(s.id)}>
               {s.label}
               {s.id === 'parte' && porConfirmar > 0 && (
                 <span className="badge" title="Partes de tus obras esperando tu confirmación">
                   {porConfirmar}
+                </span>
+              )}
+              {s.id === 'visitas' && visitasPend > 0 && (
+                <span className="badge" title="Visitas de obra asignadas a vos sin completar">
+                  {visitasPend}
                 </span>
               )}
               {s.id === 'admin' && pendientes > 0 && (
@@ -184,6 +210,7 @@ export default function App() {
         {seccion === 'equipos' && <Equipos />}
         {seccion === 'parte' && <ParteDiario usuario={usuario} />}
         {seccion === 'obras' && <Obras />}
+        {seccion === 'visitas' && <Visitas />}
         {seccion === 'vehiculos' && <Flota usuario={usuario} />}
         {seccion === 'admin' && <Administracion />}
         {seccion === 'ropa' && puedeEditar && <RopaEpp usuario={usuario} />}

@@ -565,7 +565,7 @@ function distancia(a, b) {
 }
 
 /** Campo de cliente con autocompletado desde la base de clientes. */
-function ClienteInput({ valor, clientes, onChange }) {
+export function ClienteInput({ valor, clientes, onChange }) {
   const clave = claveCliente(valor)
   const existente = clave ? clientes.find((c) => c.clave === clave) : null
   const parecidos =

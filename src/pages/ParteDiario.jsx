@@ -30,7 +30,7 @@ const avisarCambio = () => window.dispatchEvent(new Event('partes-cambiaron'))
 const linkMapa = (lat, lng) => `https://www.google.com/maps?q=${lat},${lng}`
 
 /** Pide la ubicación del celular (GPS). Devuelve { lat, lng, precision } o lanza un error con un mensaje claro. */
-function pedirUbicacion() {
+export function pedirUbicacion() {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) return reject(new Error('Este dispositivo no permite obtener la ubicación.'))
     navigator.geolocation.getCurrentPosition(
