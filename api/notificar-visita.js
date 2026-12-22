@@ -47,6 +47,7 @@ export default async function handler(req, res) {
       fila('N° de obra', esc(v.numero)),
       fila('Cliente', esc(v.cliente)),
       fila('Contacto del cliente', esc(v.contacto_cliente)),
+      fila('Celular', v.contacto_celular ? `<a href="tel:${esc(String(v.contacto_celular).replace(/[^\d+]/g, ''))}" style="color:#1c3867">${esc(v.contacto_celular)}</a>` : ''),
       fila('Supervisor', esc(v.completada_nombre)),
       fila('Tipo de cruce', esc(CRUCES[v.tipo_cruce] || v.tipo_cruce)),
       fila('Largo', esc(largo)),
@@ -61,7 +62,7 @@ export default async function handler(req, res) {
   const texto = [
     `Visita de obra completada · N° ${v.numero}`,
     `Cliente: ${v.cliente || '—'}`,
-    `Contacto: ${v.contacto_cliente || '—'}`,
+    `Contacto: ${v.contacto_cliente || '—'}${v.contacto_celular ? ` · ${v.contacto_celular}` : ''}`,
     `Supervisor: ${v.completada_nombre || '—'}`,
     `Tipo de cruce: ${CRUCES[v.tipo_cruce] || '—'}`,
     `Largo: ${largo || '—'}`,

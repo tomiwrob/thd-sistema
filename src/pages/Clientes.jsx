@@ -52,7 +52,12 @@ export default function Clientes() {
     const nombre = fila.nombre.trim().replace(/\s+/g, ' ')
     if (!nombre) return setMsg('Escribí el nombre del cliente.')
     if (!cuitValido(fila.cuit)) return setMsg('El CUIT tiene que tener 11 números.')
-    const datos = { nombre, cuit: fila.cuit ? formatoCuit(fila.cuit) : null }
+    const datos = {
+      nombre,
+      cuit: fila.cuit ? formatoCuit(fila.cuit) : null,
+      contacto: fila.contacto?.trim() || null,
+      celular: fila.celular?.trim() || null,
+    }
     const otro = clientes.find((c) => c.clave === claveCliente(nombre) && c.id !== id)
     if (otro) {
       if (!id) return setMsg(`Ya existe: “${otro.nombre}”.`)
@@ -66,7 +71,12 @@ export default function Clientes() {
         return
       const up = await supabase.from('obras').update({ cliente: otro.nombre }).eq('cliente_id', id)
       if (up.error) return setMsg(errorCliente(up.error))
-      if (datos.cuit && !otro.cuit) await supabase.from('clientes').update({ cuit: datos.cuit }).eq('id', otro.id)
+      const completar = {}
+      if (datos.cuit && !otro.cuit) completar.cuit = datos.cuit
+      if (datos.contacto && !otro.contacto) completar.contacto = datos.contacto
+      if (datos.celular && !otro.celular) completar.celular = datos.celular
+      if (Object.keys(completar).length) await supabase.from('clientes').update(completar).eq('id', otro.id)
+      await supabase.from('visitas_obra').update({ cliente: otro.nombre }).eq('cliente_id', id)
       const del = await supabase.from('clientes').delete().eq('id', id)
       if (del.error) return setMsg(errorCliente(del.error))
       setEditando(null)
@@ -92,6 +102,8 @@ export default function Clientes() {
       Clientes: lista.map((c) => ({
         Cliente: c.nombre,
         CUIT: c.cuit || '',
+        Contacto: c.contacto || '',
+        Celular: c.celular || '',
         Obras: obrasDe(c.id).length,
         Activas: obrasDe(c.id).filter((o) => estadoObra(o) === 'activa').length,
         'A realizar': obrasDe(c.id).filter((o) => estadoObra(o) === 'a_realizar').length,
@@ -109,7 +121,7 @@ export default function Clientes() {
             ⬇ Excel
           </button>
           {puedeEditar && !nuevo && (
-            <button className="btn primary" onClick={() => (setNuevo({ nombre: '', cuit: '' }), setMsg(null))}>
+            <button className="btn primary" onClick={() => (setNuevo({ nombre: '', cuit: '', contacto: '', celular: '' }), setMsg(null))}>
               + Agregar
             </button>
           )}
@@ -153,6 +165,9 @@ export default function Clientes() {
                 <ThOrden clave="cuit" orden={orden} onCambiar={cambiarOrden}>
                   CUIT
                 </ThOrden>
+                <ThOrden clave="contacto" orden={orden} onCambiar={cambiarOrden}>
+                  Contacto
+                </ThOrden>
                 <ThOrden clave="obras" orden={orden} onCambiar={cambiarOrden}>
                   Obras
                 </ThOrden>
@@ -165,9 +180,9 @@ export default function Clientes() {
                 if (editando === c.id)
                   return (
                     <tr key={c.id} className="fila-edicion">
-                      <td colSpan={4}>
+                      <td colSpan={5}>
                         <FilaForm
-                          inicial={{ nombre: c.nombre, cuit: c.cuit || '' }}
+                          inicial={{ nombre: c.nombre, cuit: c.cuit || '', contacto: c.contacto || '', celular: c.celular || '' }}
                           clientes={clientes.filter((x) => x.id !== c.id)}
                           onGuardar={(f) => guardar(f, c.id)}
                           onCancelar={() => (setEditando(null), setMsg(null))}
@@ -183,6 +198,16 @@ export default function Clientes() {
                         <strong>{c.nombre}</strong>
                       </td>
                       <td data-label="CUIT">{c.cuit || <span className="muted">—</span>}</td>
+                      <td data-label="Contacto">
+                        {c.contacto || (!c.celular && <span className="muted">—</span>)}
+                        {c.celular && (
+                          <div>
+                            <a className="link-maps small" href={`tel:${String(c.celular).replace(/[^\d+]/g, '')}`}>
+                              📞 {c.celular}
+                            </a>
+                          </div>
+                        )}
+                      </td>
                       <td data-label="Obras">
                         {os.length ? (
                           <button className="btn small ghost" onClick={() => setAbierto(abierto === c.id ? null : c.id)}>
@@ -208,7 +233,7 @@ export default function Clientes() {
                     </tr>
                     {abierto === c.id && (
                       <tr className="fila-detalle">
-                        <td colSpan={4}>
+                        <td colSpan={5}>
                           <ul className="obras-cliente">
                             {os
                               .slice()
@@ -267,6 +292,14 @@ function FilaForm({ inicial, clientes, onGuardar, onCancelar, textoGuardar }) {
           onChange={(e) => setF({ ...f, cuit: e.target.value })}
           onBlur={(e) => setF({ ...f, cuit: formatoCuit(e.target.value) })}
         />
+      </label>
+      <label>
+        <span>Contacto</span>
+        <input value={f.contacto || ''} placeholder="Nombre y apellido" onChange={(e) => setF({ ...f, contacto: e.target.value })} />
+      </label>
+      <label>
+        <span>Celular</span>
+        <input type="tel" inputMode="tel" value={f.celular || ''} placeholder="11 5555-0101" onChange={(e) => setF({ ...f, celular: e.target.value })} />
       </label>
       <div className="row-gap">
         <button className="btn primary" disabled={guardando}>

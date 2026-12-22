@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { supabase } from '../supabase'
 import { usePermisos } from '../permisos'
-import { MATERIALES, exportarExcel, fmtFecha, hoy, textoCanos, useRows } from '../util'
+import { MATERIALES, claveCliente, exportarExcel, fmtFecha, hoy, textoCanos, useRows } from '../util'
 import { ClienteInput, linkMaps } from './Obras'
 import { pedirUbicacion } from './ParteDiario'
 import { ACEPTA, MAX_MB, fmtPeso, permitido, preparar } from '../components/DocumentosObra'
@@ -13,6 +13,7 @@ const ESTADOS = {
 }
 const nombrePerfil = (p) => (p ? p.nombre || p.email : '')
 const esPdf = (a) => a.mime === 'application/pdf' || /\.pdf$/i.test(a.path || a.nombre || '')
+const telLink = (cel) => `tel:${String(cel || '').replace(/[^\d+]/g, '')}`
 const fechaHora = (t) => (t ? new Date(t).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : '')
 
 /** Aviso por mail a los administradores. Si falla, la visita igual queda completada. */
@@ -100,7 +101,7 @@ export default function Visitas() {
     if (filtro && v.estado !== filtro) return false
     const t = buscar.trim().toLowerCase()
     if (!t) return true
-    return [v.numero, v.cliente, v.contacto_cliente, nombrePerfil(perfil(v.supervisor_id))].some((x) => (x || '').toLowerCase().includes(t))
+    return [v.numero, v.cliente, v.contacto_cliente, v.contacto_celular, nombrePerfil(perfil(v.supervisor_id))].some((x) => (x || '').toLowerCase().includes(t))
   })
 
   function exportar() {
@@ -109,6 +110,7 @@ export default function Visitas() {
         'N° de obra': v.numero,
         Cliente: v.cliente || '',
         'Contacto del cliente': v.contacto_cliente || '',
+        'Celular del contacto': v.contacto_celular || '',
         Supervisor: nombrePerfil(perfil(v.supervisor_id)),
         Estado: ESTADOS[v.estado]?.label || v.estado,
         'Creada el': fmtFecha(String(v.created_at || '').slice(0, 10)),
@@ -186,7 +188,9 @@ export default function Visitas() {
                     </td>
                     <td data-label="Cliente / contacto">
                       {v.cliente || '—'}
-                      {v.contacto_cliente && <div className="muted small">{v.contacto_cliente}</div>}
+                      {(v.contacto_cliente || v.contacto_celular) && (
+                        <div className="muted small">{[v.contacto_cliente, v.contacto_celular].filter(Boolean).join(' · ')}</div>
+                      )}
                     </td>
                     <td data-label="Supervisor">{nombrePerfil(perfil(v.supervisor_id)) || <span className="muted">Sin asignar</span>}</td>
                     <td data-label="Cruce">
@@ -293,7 +297,27 @@ function ElegirArchivos({ titulo, files, onChange, soloFotos, ayuda, obligatorio
 function NuevaVisita({ perfiles, onListo }) {
   const clientes = useRows('clientes', { order: 'nombre' })
   const supervisores = perfiles.filter((p) => p.rol === 'supervisor')
-  const [f, setF] = useState({ numero: '', cliente: '', contacto_cliente: '', supervisor_id: '' })
+  const [f, setF] = useState({ numero: '', cliente: '', contacto_cliente: '', contacto_celular: '', supervisor_id: '' })
+  const [autollenado, setAutollenado] = useState(null) // contacto traído de la base de clientes
+
+  // Al elegir un cliente que ya tiene contacto guardado, se completan contacto y celular (si no se escribieron a mano)
+  function elegirCliente(valor) {
+    const c = clientes.rows.find((x) => x.clave && x.clave === claveCliente(valor))
+    const aMano =
+      (f.contacto_cliente || f.contacto_celular) &&
+      !(autollenado && f.contacto_cliente === autollenado.contacto && f.contacto_celular === autollenado.celular)
+    if (aMano) return set('cliente', valor)
+    if (c && (c.contacto || c.celular)) {
+      setAutollenado({ contacto: c.contacto || '', celular: c.celular || '' })
+      return setF((x) => ({ ...x, cliente: valor, contacto_cliente: c.contacto || '', contacto_celular: c.celular || '' }))
+    }
+    if (autollenado) {
+      setAutollenado(null)
+      return setF((x) => ({ ...x, cliente: valor, contacto_cliente: '', contacto_celular: '' }))
+    }
+    set('cliente', valor)
+  }
+
   const [proyecto, setProyecto] = useState([])
   const [estado, setEstado] = useState(null)
   const [msg, setMsg] = useState(null)
@@ -313,6 +337,7 @@ function NuevaVisita({ perfiles, onListo }) {
         numero: f.numero.trim(),
         cliente: f.cliente.trim(),
         contacto_cliente: f.contacto_cliente.trim() || null,
+        contacto_celular: f.contacto_celular.trim() || null,
         supervisor_id: f.supervisor_id,
       })
       .select()
@@ -342,16 +367,26 @@ function NuevaVisita({ perfiles, onListo }) {
         </label>
         <label>
           <span>Cliente *</span>
-          <ClienteInput valor={f.cliente} clientes={clientes.rows} onChange={(v) => set('cliente', v)} />
+          <ClienteInput valor={f.cliente} clientes={clientes.rows} onChange={elegirCliente} />
         </label>
-        <label>
-          <span>Contacto del cliente</span>
-          <input
-            value={f.contacto_cliente}
-            onChange={(e) => set('contacto_cliente', e.target.value)}
-            placeholder="Nombre, teléfono y/o mail"
-          />
-        </label>
+        <div className="contacto-fila">
+          <label>
+            <span>Contacto del cliente</span>
+            <input value={f.contacto_cliente} onChange={(e) => set('contacto_cliente', e.target.value)} placeholder="Nombre y apellido" />
+          </label>
+          <label>
+            <span>Celular</span>
+            <input
+              type="tel"
+              inputMode="tel"
+              autoComplete="off"
+              value={f.contacto_celular}
+              onChange={(e) => set('contacto_celular', e.target.value)}
+              placeholder="11 5555-0101"
+            />
+          </label>
+          {autollenado && <small className="muted contacto-guardado">Contacto guardado del cliente. Si cambió, escribí el nuevo.</small>}
+        </div>
         <label>
           <span>Supervisor *</span>
           <select required value={f.supervisor_id} onChange={(e) => set('supervisor_id', e.target.value)}>
@@ -509,6 +544,18 @@ function VerVisita({ id, perfil, onVolver }) {
           <div>
             <dt>Contacto del cliente</dt>
             <dd>{v.contacto_cliente || '—'}</dd>
+          </div>
+          <div>
+            <dt>Celular</dt>
+            <dd>
+              {v.contacto_celular ? (
+                <a className="link-maps" href={telLink(v.contacto_celular)}>
+                  📞 {v.contacto_celular}
+                </a>
+              ) : (
+                '—'
+              )}
+            </dd>
           </div>
           <div>
             <dt>Supervisor</dt>

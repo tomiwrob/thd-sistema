@@ -576,3 +576,9 @@ select.anulado, input.anulado { background: repeating-linear-gradient(135deg, #f
 .th-orden.activo { color: var(--azul); }
 .th-orden.activo .flecha { color: var(--azul); }
 .th-orden:focus-visible { outline: 2px solid var(--celeste); outline-offset: 2px; border-radius: 4px; }
+
+/* ---------- Contacto del cliente ---------- */
+.contacto-fila { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 8px; align-items: start; }
+.contacto-fila .contacto-guardado { grid-column: 1 / -1; margin-top: -2px; }
+@media (max-width: 600px) { .contacto-fila { grid-template-columns: 1fr; } }
+@media (min-width: 900px) { .form-grid > .contacto-fila { grid-column: span 2; } }
