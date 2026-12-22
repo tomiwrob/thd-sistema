@@ -112,7 +112,7 @@ function ListaPartes({ datos, onNuevo, onVer }) {
 
   const { obras, equipos, centros } = datos
   const obra = (id) => obras.rows.find((o) => o.id === id)
-  const ubicacionDe = (p) => p.ubicacion || obra(p.obra_id)?.ubicacion || obra(p.obra_id)?.nombre || ''
+  const ubicacionDe = (p) => (p.obrador ? 'Obrador' : '') || p.ubicacion || obra(p.obra_id)?.ubicacion || obra(p.obra_id)?.nombre || ''
   const misObras = obras.rows.filter((o) => o.supervisor_id && o.supervisor_id === userId).map((o) => o.id)
   const equipo = (id) => equipos.rows.find((e) => e.id === id)
   const centro = (id) => centros.rows.find((c) => c.id === id)
@@ -157,7 +157,7 @@ function ListaPartes({ datos, onNuevo, onVer }) {
   function exportar() {
     const base = (p) => ({
       Fecha: fmtFecha(p.fecha),
-      'N° de obra': obra(p.obra_id)?.numero || '',
+      'N° de obra': p.obrador ? 'OBRADOR' : obra(p.obra_id)?.numero || '',
       Cliente: p.cliente || '',
       Ubicación: ubicacionDe(p),
       'Centro de costo': centro(p.centro_costo_id)?.codigo || '',
@@ -179,7 +179,7 @@ function ListaPartes({ datos, onNuevo, onVer }) {
         'GPS latitud': p.gps_lat ?? '',
         'GPS longitud': p.gps_lng ?? '',
         'GPS precisión (m)': p.gps_precision ?? '',
-        'GPS mapa': p.gps_lat != null ? linkMapa(p.gps_lat, p.gps_lng) : 'Sin GPS',
+        'GPS mapa': p.gps_lat != null ? linkMapa(p.gps_lat, p.gps_lng) : p.obrador ? '' : 'Sin GPS',
         'Cargado por': p.usuario || '',
         Estado: ESTADOS_PARTE[p.estado]?.label || '',
         'Revisado por': p.revisado_nombre || '',
@@ -275,7 +275,15 @@ function ListaPartes({ datos, onNuevo, onVer }) {
               {partes.map((p) => (
                 <tr key={p.id}>
                   <td data-label="Fecha">{fmtFecha(p.fecha)}</td>
-                  <td data-label="Obra">{obra(p.obra_id)?.numero ? <strong>{obra(p.obra_id).numero}</strong> : '—'}</td>
+                  <td data-label="Obra">
+                    {p.obrador ? (
+                      <span className="pill-obrador">OBRADOR</span>
+                    ) : obra(p.obra_id)?.numero ? (
+                      <strong>{obra(p.obra_id).numero}</strong>
+                    ) : (
+                      '—'
+                    )}
+                  </td>
                   <td data-label="Ubicación">{ubicacionDe(p) || '—'}</td>
                   <td data-label="Cliente">{p.cliente || '—'}</td>
                   <td data-label="Equipo">{equipo(p.equipo_id)?.nombre || '—'}</td>
@@ -286,6 +294,8 @@ function ListaPartes({ datos, onNuevo, onVer }) {
                       <a href={linkMapa(p.gps_lat, p.gps_lng)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>
                         📍 Mapa
                       </a>
+                    ) : p.obrador ? (
+                      <span className="muted">—</span>
                     ) : (
                       <span className="pill egreso">Sin GPS</span>
                     )}
@@ -328,6 +338,7 @@ function NuevoParte({ datos, usuario, onListo }) {
   )
   const [f, setF] = useState({
     fecha: hoy(),
+    obrador: false,
     obra_id: '',
     ubicacion: '',
     cliente: '',
@@ -357,6 +368,19 @@ function NuevoParte({ datos, usuario, onListo }) {
   const equiposFiltrados = equipos.rows.filter(
     (e) => (!f.centro_costo_id || String(e.centro_costo_id) === String(f.centro_costo_id)) && deMisCentros(e.centro_costo_id),
   )
+
+  function cambiarObrador(si) {
+    setF((x) => ({
+      ...x,
+      obrador: si,
+      obra_id: '',
+      ubicacion: '',
+      cliente: '',
+      centro_costo_id: si && misCentros?.length === 1 ? String(misCentros[0]) : '',
+    }))
+    if (si) setArchivos((a) => ({ ...a, frente_trabajo: [] }))
+  }
+  const centrosElegibles = centros.rows.filter((c) => deMisCentros(c.id))
 
   function elegirObra(id) {
     const o = obras.rows.find((x) => String(x.id) === String(id))
@@ -401,14 +425,16 @@ function NuevoParte({ datos, usuario, onListo }) {
   async function guardar(e) {
     e.preventDefault()
     setMsg(null)
-    if (!f.obra_id) return setMsg('Elegí la obra.')
-    if (!archivos.frente_trabajo.length) {
+    if (f.obrador && !f.centro_costo_id) return setMsg('Elegí el centro de costo del obrador.')
+    if (!f.obrador && !f.obra_id) return setMsg('Elegí la obra (o tocá OBRADOR si el equipo no fue a ninguna obra).')
+    if (!f.obrador && !archivos.frente_trabajo.length) {
       setMsg('Falta la foto del frente de trabajo: es obligatoria.')
       document.getElementById('foto-frente')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       return
     }
     if (gps.estado === 'buscando') return setMsg('Esperá a que termine de registrar la ubicación GPS.')
     if (
+      !f.obrador &&
       gps.estado !== 'ok' &&
       !window.confirm('No se registró la ubicación GPS de la obra. El parte va a quedar marcado "Sin GPS". ¿Guardar igual?')
     )
@@ -419,9 +445,10 @@ function NuevoParte({ datos, usuario, onListo }) {
       .from('partes_diarios')
       .insert({
         fecha: f.fecha,
-        obra_id: Number(f.obra_id),
-        ubicacion: f.ubicacion.trim(),
-        cliente: f.cliente || null,
+        obrador: f.obrador,
+        obra_id: f.obrador ? null : Number(f.obra_id),
+        ubicacion: f.obrador ? 'Obrador' : f.ubicacion.trim(),
+        cliente: f.obrador ? null : f.cliente || null,
         centro_costo_id: f.centro_costo_id ? Number(f.centro_costo_id) : null,
         equipo_id: f.equipo_id ? Number(f.equipo_id) : null,
         vactor_contratado: f.vactor_contratado,
@@ -483,7 +510,21 @@ function NuevoParte({ datos, usuario, onListo }) {
       </div>
 
       <h4>Datos de la obra</h4>
-      {!obras.loading && obrasActivas.length === 0 && (
+      <div className="obrador-toggle">
+        <button type="button" className={!f.obrador ? 'active' : ''} onClick={() => cambiarObrador(false)}>
+          🚧 En obra
+        </button>
+        <button type="button" className={f.obrador ? 'active obrador' : ''} onClick={() => cambiarObrador(true)}>
+          🏠 OBRADOR
+        </button>
+      </div>
+      {f.obrador && (
+        <p className="aviso obrador-aviso">
+          <strong>Parte de obrador:</strong> el equipo no fue a ninguna obra hoy. No se cargan obra, ubicación, cliente ni foto del frente de
+          trabajo. Elegí el centro de costo que corresponde.
+        </p>
+      )}
+      {!f.obrador && !obras.loading && obrasActivas.length === 0 && (
         <p className="aviso">
           {misCentros?.length
             ? 'No hay obras activas en tu centro de costo. Pedile a un administrador que cree la obra (o que la inicie, si está “A realizar”) en la sección “Obras”.'
@@ -496,9 +537,15 @@ function NuevoParte({ datos, usuario, onListo }) {
           <input type="date" required value={f.fecha} onChange={(e) => set('fecha', e.target.value)} />
         </label>
         <label>
-          <span>Obra *</span>
-          <select required value={f.obra_id} onChange={(e) => elegirObra(e.target.value)}>
-            <option value="">— Elegir —</option>
+          <span>Obra{f.obrador ? '' : ' *'}</span>
+          <select
+            required={!f.obrador}
+            disabled={f.obrador}
+            className={f.obrador ? 'anulado' : ''}
+            value={f.obra_id}
+            onChange={(e) => elegirObra(e.target.value)}
+          >
+            <option value="">{f.obrador ? '— Obrador —' : '— Elegir —'}</option>
             {obrasActivas.map((o) => (
               <option key={o.id} value={o.id}>
                 {nombreObra(o)}
@@ -509,14 +556,45 @@ function NuevoParte({ datos, usuario, onListo }) {
         </label>
         <label>
           <span>Ubicación</span>
-          <input readOnly className="solo-lectura" value={f.ubicacion} placeholder="Se completa con la obra" />
+          <input
+            readOnly
+            disabled={f.obrador}
+            className={`solo-lectura ${f.obrador ? 'anulado' : ''}`}
+            value={f.obrador ? '' : f.ubicacion}
+            placeholder={f.obrador ? 'No corresponde (obrador)' : 'Se completa con la obra'}
+          />
         </label>
         <label>
           <span>Cliente</span>
-          <input readOnly className="solo-lectura" value={f.cliente} placeholder="Se completa con la obra" />
+          <input
+            readOnly
+            disabled={f.obrador}
+            className={`solo-lectura ${f.obrador ? 'anulado' : ''}`}
+            value={f.obrador ? '' : f.cliente}
+            placeholder={f.obrador ? 'No corresponde (obrador)' : 'Se completa con la obra'}
+          />
         </label>
         <label>
-          <span>Centro de costo</span>
+          <span>Centro de costo{f.obrador ? ' *' : ''}</span>
+          {f.obrador ? (
+            <select
+              required
+              value={f.centro_costo_id}
+              onChange={(e) =>
+                setF((x) => {
+                  const eq = equipos.rows.find((q) => String(q.id) === String(x.equipo_id))
+                  return { ...x, centro_costo_id: e.target.value, equipo_id: eq && String(eq.centro_costo_id) === e.target.value ? x.equipo_id : '' }
+                })
+              }
+            >
+              <option value="">— Elegir —</option>
+              {centrosElegibles.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.codigo} · {c.nombre}
+                </option>
+              ))}
+            </select>
+          ) : (
           <input
             readOnly
             className="solo-lectura"
@@ -526,6 +604,7 @@ function NuevoParte({ datos, usuario, onListo }) {
             })()}
             placeholder="Se completa con la obra"
           />
+          )}
         </label>
         <label>
           <span>Equipo</span>
@@ -615,6 +694,8 @@ function NuevoParte({ datos, usuario, onListo }) {
         </div>
       </details>
 
+      {!f.obrador && (
+        <>
       <h4>Foto del frente de trabajo *</h4>
       <div id="foto-frente" className={`frente ${archivos.frente_trabajo.length ? 'ok' : ''}`}>
         <SelectorFotos
@@ -651,6 +732,8 @@ function NuevoParte({ datos, usuario, onListo }) {
           )}
         </div>
       </div>
+        </>
+      )}
 
       <h4>Otras fotos</h4>
       <label className="check vactor">
@@ -795,7 +878,7 @@ function VerParte({ id, datos, onVolver }) {
       <Revision parte={parte} obra={obra} onCambio={() => setVersion((v) => v + 1)} />
       <dl className="ficha">
         <dt>Obra</dt>
-        <dd>{obra?.numero ? `N° ${obra.numero}` : nombreObra(obra) || '—'}</dd>
+        <dd>{parte.obrador ? <span className="pill-obrador">OBRADOR</span> : obra?.numero ? `N° ${obra.numero}` : nombreObra(obra) || '—'}</dd>
         <dt>Cliente</dt>
         <dd>{parte.cliente || '—'}</dd>
         <dt>Ubicación</dt>
@@ -810,6 +893,8 @@ function VerParte({ id, datos, onVolver }) {
                 abrir en Google Maps
               </a>
             </>
+          ) : parte.obrador ? (
+            '—'
           ) : (
             <span className="pill egreso">Sin GPS</span>
           )}

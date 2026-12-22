@@ -557,3 +557,13 @@ button.thumb { padding: 0; border: 0; background: none; cursor: zoom-in; }
 .pills-elegir button.active { background: var(--azul); border-color: var(--azul); color: #fff; }
 .gps-fila { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 6px 0 10px; }
 .btn.ghost.danger { color: #b42318; }
+
+/* ---------- Parte de obrador ---------- */
+.obrador-toggle { display: inline-flex; border: 1.5px solid var(--borde); border-radius: 12px; overflow: hidden; margin: 2px 0 12px; }
+.obrador-toggle button { border: 0; background: #fff; padding: 11px 20px; font: inherit; font-weight: 800; color: var(--azul); cursor: pointer; letter-spacing: .02em; }
+.obrador-toggle button + button { border-left: 1.5px solid var(--borde); }
+.obrador-toggle button.active { background: var(--azul); color: #fff; }
+.obrador-toggle button.active.obrador { background: #7a4b12; }
+.obrador-aviso { background: #fbf1e4; border-color: #e2b77c; color: #5c3a0e; }
+select.anulado, input.anulado { background: repeating-linear-gradient(135deg, #f1f3f6 0 8px, #e8ebf0 8px 16px); color: #9aa5b1; cursor: not-allowed; }
+.pill-obrador { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .6px; padding: 3px 9px; border-radius: 6px; background: #fbf1e4; color: #7a4b12; border: 1px solid #e2b77c; white-space: nowrap; }

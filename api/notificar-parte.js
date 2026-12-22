@@ -57,7 +57,7 @@ export default async function handler(req, res) {
   <div style="font-size:13px;color:#687786;font-weight:600">THD Argentina · Sistema de obras</div>
   <h1 style="font-size:20px;color:#1c3867;margin:6px 0 18px">Nuevo parte diario · ${esc(fecha(p.fecha))}</h1>
   <table style="border-collapse:collapse;font-size:14px;width:100%">
-   ${obra.data?.numero ? fila('N° de obra', esc(obra.data.numero)) : ''}
+   ${p.obrador ? fila('Obra', 'OBRADOR (el equipo no fue a ninguna obra)') : obra.data?.numero ? fila('N° de obra', esc(obra.data.numero)) : ''}
    ${fila('Ubicación', esc(p.ubicacion))}
    ${fila('Cliente', esc(p.cliente))}
    ${fila('Centro de costo', esc(centro.data ? `${centro.data.codigo} · ${centro.data.nombre}` : ''))}
