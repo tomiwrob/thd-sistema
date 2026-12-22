@@ -85,6 +85,7 @@ export async function preparar(file) {
 }
 
 export const TIPOS_DOC_PARTE = {
+  frente_trabajo: 'Frente de trabajo',
   remito_vactor: 'Remitos de vactor',
   ats: 'ATS',
   planilla_perforacion: 'Planillas de perforación',
@@ -93,9 +94,55 @@ export const TIPOS_DOC_PARTE = {
 
 /** Documentación que se cargó en los partes diarios de la obra. */
 function DocsPartes({ obra, onCantidad, onVerFoto }) {
+  const { puedeEditar } = usePermisos()
   const [items, setItems] = useState(null)
   const [filtro, setFiltro] = useState('')
   const [msg, setMsg] = useState(null)
+  const [eligiendo, setEligiendo] = useState(false)
+  const [elegidos, setElegidos] = useState([]) // ids de parte_fotos
+  const [bajando, setBajando] = useState(null)
+
+  const alternar = (id) => setElegidos((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id]))
+  const alternarVarios = (ids) =>
+    setElegidos((xs) => (ids.every((id) => xs.includes(id)) ? xs.filter((x) => !ids.includes(x)) : [...new Set([...xs, ...ids])]))
+
+  async function descargarZip() {
+    const todas = (items || []).flatMap((p) => p.fotos.map((f) => ({ ...f, fecha: p.fecha })))
+    const lista = todas.filter((f) => elegidos.includes(f.id))
+    if (!lista.length) return
+    const { default: JSZip } = await import('jszip')
+    const zip = new JSZip()
+    const usados = new Set()
+    const fallos = []
+    for (let i = 0; i < lista.length; i++) {
+      const f = lista[i]
+      setBajando(`Descargando ${i + 1} de ${lista.length}…`)
+      const { data, error } = await supabase.storage.from('fotos').download(f.path)
+      if (error) {
+        fallos.push(`${TIPOS_DOC_PARTE[f.tipo]} del ${fmtFecha(f.fecha)}`)
+        continue
+      }
+      const ext = (f.path.split('.').pop() || 'jpg').toLowerCase()
+      const base = `${f.fecha || 'sin-fecha'} ${TIPOS_DOC_PARTE[f.tipo]}`
+      let nombre = `${base}.${ext}`
+      for (let n = 2; usados.has(`${f.tipo}/${nombre}`); n++) nombre = `${base} (${n}).${ext}`
+      usados.add(`${f.tipo}/${nombre}`)
+      zip.folder(TIPOS_DOC_PARTE[f.tipo]).file(nombre, data)
+    }
+    setBajando('Armando el ZIP…')
+    const blob = await zip.generateAsync({ type: 'blob' })
+    const limpio = (t) => String(t || '').replace(/[\\/:*?"<>|]+/g, '-').trim()
+    const u = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = u
+    a.download = `Partes obra ${limpio(obra.numero || obra.id)}${obra.nombre_obra ? ` - ${limpio(obra.nombre_obra)}` : ''}.zip`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    setTimeout(() => URL.revokeObjectURL(u), 10000)
+    setBajando(null)
+    if (fallos.length) window.alert(`El ZIP se descargó, pero no se pudieron incluir: ${fallos.join(', ')}`)
+  }
 
   useEffect(() => {
     ;(async () => {
@@ -142,7 +189,7 @@ function DocsPartes({ obra, onCantidad, onVerFoto }) {
   return (
     <>
       <p className="muted small">
-        Remitos de vactor, ATS, planillas de perforación y croquis cargados en los partes diarios de esta obra. Para agregar o corregir, se hace
+        Fotos del frente de trabajo, remitos de vactor, ATS, planillas de perforación y croquis cargados en los partes diarios de esta obra. Para agregar o corregir, se hace
         desde el parte.
       </p>
       <div className="subtabs docs-filtro">
@@ -155,6 +202,33 @@ function DocsPartes({ obra, onCantidad, onVerFoto }) {
           </button>
         ))}
       </div>
+      {puedeEditar && todas.length > 0 && !eligiendo && (
+        <button className="btn" onClick={() => setEligiendo(true)}>
+          ⬇ Descargar documentación de los partes
+        </button>
+      )}
+      {puedeEditar && eligiendo && (
+        <div className="wsp-panel zip-panel">
+          <div className="wsp-fila">
+            <strong>Descargar</strong>
+            <span className="muted small">
+              {elegidos.length ? `${elegidos.length} archivo${elegidos.length > 1 ? 's' : ''} elegido${elegidos.length > 1 ? 's' : ''}` : 'Tocá los archivos o elegí un tipo completo'}
+            </span>
+            <button type="button" className="btn small ghost" onClick={() => alternarVarios(visibles.flatMap((p) => p.fotos.map((f) => f.id)))}>
+              {visibles.flatMap((p) => p.fotos).every((f) => elegidos.includes(f.id)) ? 'Quitar los de esta vista' : `Elegir todos${filtro ? ` (${TIPOS_DOC_PARTE[filtro]})` : ''}`}
+            </button>
+            <button type="button" className="btn small ghost" onClick={() => (setEligiendo(false), setElegidos([]))}>
+              Cancelar
+            </button>
+          </div>
+          <div className="wsp-fila">
+            <button type="button" className="btn primary" disabled={!elegidos.length || !!bajando} onClick={descargarZip}>
+              {bajando || `⬇ Descargar ZIP${elegidos.length ? ` (${elegidos.length})` : ''}`}
+            </button>
+            <span className="muted small">Se arma un ZIP con una carpeta por tipo. Cada archivo lleva la fecha del parte.</span>
+          </div>
+        </div>
+      )}
       {!visibles.length ? (
         <p className="muted">Todavía no hay documentación cargada en los partes de esta obra.</p>
       ) : (
@@ -163,9 +237,15 @@ function DocsPartes({ obra, onCantidad, onVerFoto }) {
             <div className="docs-parte-head">
               <strong>Parte del {fmtFecha(p.fecha)}</strong>
               {p.usuario && <span className="muted small">{p.usuario}</span>}
-              <a className="btn small ghost" href={`/?parte=${p.id}`} target="_blank" rel="noreferrer">
-                Ver parte
-              </a>
+              {eligiendo ? (
+                <button type="button" className="btn small ghost" onClick={() => alternarVarios(p.fotos.map((f) => f.id))}>
+                  {p.fotos.every((f) => elegidos.includes(f.id)) ? 'Quitar este parte' : 'Elegir todo el parte'}
+                </button>
+              ) : (
+                <a className="btn small ghost" href={`/?parte=${p.id}`} target="_blank" rel="noreferrer">
+                  Ver parte
+                </a>
+              )}
             </div>
             {p.fotos_eliminadas_at && (
               <p className="muted small">
@@ -182,7 +262,18 @@ function DocsPartes({ obra, onCantidad, onVerFoto }) {
                     {p.fotos
                       .filter((f) => f.tipo === t)
                       .map((f) =>
-                        /\.pdf$/i.test(f.path) ? (
+                        eligiendo ? (
+                          <button
+                            key={f.id}
+                            type="button"
+                            className={`thumb elegible ${elegidos.includes(f.id) ? 'elegido' : ''}`}
+                            onClick={() => alternar(f.id)}
+                            aria-pressed={elegidos.includes(f.id)}
+                          >
+                            {/\.pdf$/i.test(f.path) ? <span className="thumb-pdf">PDF</span> : <img src={f.url} alt={TIPOS_DOC_PARTE[t]} loading="lazy" />}
+                            <span className="doc-check">{elegidos.includes(f.id) ? '✓' : ''}</span>
+                          </button>
+                        ) : /\.pdf$/i.test(f.path) ? (
                           <a key={f.id} className="thumb" href={f.url} target="_blank" rel="noreferrer">
                             <span className="thumb-pdf">PDF</span>
                           </a>

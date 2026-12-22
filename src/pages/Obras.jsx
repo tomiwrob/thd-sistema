@@ -70,7 +70,7 @@ export default function Obras() {
     supabase
       .from('parte_fotos')
       .select('id,partes_diarios!inner(obra_id)')
-      .in('tipo', ['remito_vactor', 'ats', 'planilla_perforacion', 'croquis'])
+      .in('tipo', ['frente_trabajo', 'remito_vactor', 'ats', 'planilla_perforacion', 'croquis'])
       .then(({ data }) => setDocsPartes(data || []))
   }
   const cantDocsPartes = (obraId) => docsPartes.filter((d) => d.partes_diarios?.obra_id === obraId).length
@@ -215,7 +215,7 @@ export default function Obras() {
         Finalizada: o.finalizada_at ? fmtFecha(String(o.finalizada_at).slice(0, 10)) : '',
         'Partes por confirmar': porConfirmar(o.id),
         'Archivos de documentación': cantDocs(o.id),
-        'Archivos de partes (vactor, ATS, planillas, croquis)': cantDocsPartes(o.id),
+        'Archivos de partes (frente, vactor, ATS, planillas, croquis)': cantDocsPartes(o.id),
       })),
     })
   }
