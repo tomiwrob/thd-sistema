@@ -222,6 +222,11 @@ export default function DocumentosObra({ obra, onClose, onCambio }) {
   const [verFoto, setVerFoto] = useState(null)
   const [vista, setVista] = useState('obra') // obra | partes
   const [cantPartes, setCantPartes] = useState(null)
+  // Compartir por WhatsApp (solo administradores)
+  const [compartiendo, setCompartiendo] = useState(false)
+  const [elegidos, setElegidos] = useState([])
+  const [listos, setListos] = useState(null) // File[] ya descargados, listos para compartir
+  const [estadoWsp, setEstadoWsp] = useState(null)
   const [borradaEl, setBorradaEl] = useState(obra.documentacion_eliminada_at || null)
   const input = useRef(null)
 
@@ -367,6 +372,67 @@ export default function DocumentosObra({ obra, onClose, onCambio }) {
   }
 
   const visibles = docs.filter((d) => !filtro || d.categoria === filtro)
+
+  const MAX_WSP_MB = 100
+  const pesoElegidos = docs.filter((d) => elegidos.includes(d.id)).reduce((t, d) => t + (d.tamano || 0), 0)
+  const textoWsp = `Obra ${nombreObra(obra)}${obra.cliente ? ` · ${obra.cliente}` : ''}`
+  function alternar(id) {
+    setListos(null)
+    setElegidos((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id]))
+  }
+  function salirDeCompartir() {
+    setCompartiendo(false)
+    setElegidos([])
+    setListos(null)
+    setEstadoWsp(null)
+  }
+  // Paso 1: bajar los archivos elegidos (el navegador pide compartir enseguida después de un toque, por eso son dos pasos)
+  async function prepararWsp() {
+    const lista = docs.filter((d) => elegidos.includes(d.id))
+    if (!lista.length) return
+    setListos(null)
+    const files = []
+    for (let i = 0; i < lista.length; i++) {
+      const d = lista[i]
+      setEstadoWsp(`Preparando ${i + 1} de ${lista.length}: ${d.nombre}…`)
+      const { data, error } = await supabase.storage.from('fotos').download(d.path)
+      if (error) {
+        setEstadoWsp(null)
+        return window.alert(`No se pudo bajar “${d.nombre}”: ${error.message}`)
+      }
+      files.push(new File([data], d.nombre, { type: d.tipo || data.type || 'application/octet-stream' }))
+    }
+    const puede = typeof navigator !== 'undefined' && navigator.canShare && navigator.canShare({ files })
+    if (puede) {
+      setListos(files)
+      setEstadoWsp(null)
+      return
+    }
+    // Este navegador no comparte archivos: se descargan y se abre WhatsApp Web para adjuntarlos
+    for (const f of files) {
+      const u = URL.createObjectURL(f)
+      const a = document.createElement('a')
+      a.href = u
+      a.download = f.name
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(u), 4000)
+    }
+    setEstadoWsp(
+      `Este navegador no permite compartir archivos directo. Se descargaron ${files.length} archivo${files.length > 1 ? 's' : ''}: abrí el grupo en WhatsApp Web y arrastralos al chat.`,
+    )
+  }
+  // Paso 2: abrir el menú de compartir del celular / PC con los archivos adjuntos
+  async function enviarWsp() {
+    if (!listos) return
+    try {
+      await navigator.share({ files: listos, title: textoWsp, text: textoWsp })
+      salirDeCompartir()
+    } catch (e) {
+      if (e?.name !== 'AbortError') setEstadoWsp(`No se pudo compartir: ${e.message}`)
+    }
+  }
   const cuenta = (c) => docs.filter((d) => d.categoria === c).length
   const grupos = Object.keys(CATEGORIAS_DOC).filter((c) => visibles.some((d) => d.categoria === c))
 
@@ -481,6 +547,58 @@ export default function DocumentosObra({ obra, onClose, onCambio }) {
           ))}
         </div>
 
+        {puedeEditar && docs.length > 0 && !compartiendo && (
+          <button className="btn wsp" onClick={() => setCompartiendo(true)}>
+            <span aria-hidden="true">🟢</span> Compartir por WhatsApp
+          </button>
+        )}
+        {puedeEditar && compartiendo && (
+          <div className="wsp-panel">
+            <div className="wsp-fila">
+              <strong>Compartir por WhatsApp</strong>
+              <span className="muted small">
+                {elegidos.length
+                  ? `${elegidos.length} archivo${elegidos.length > 1 ? 's' : ''} · ${fmtPeso(pesoElegidos)}`
+                  : 'Tocá los archivos que querés mandar'}
+              </span>
+              <button
+                type="button"
+                className="btn small ghost"
+                onClick={() => {
+                  setListos(null)
+                  setElegidos(visibles.every((d) => elegidos.includes(d.id)) ? elegidos.filter((id) => !visibles.some((d) => d.id === id)) : [...new Set([...elegidos, ...visibles.map((d) => d.id)])])
+                }}
+              >
+                {visibles.every((d) => elegidos.includes(d.id)) ? 'Quitar los de esta vista' : `Elegir todos${filtro ? ` (${CATEGORIAS_DOC[filtro]})` : ''}`}
+              </button>
+              <button type="button" className="btn small ghost" onClick={salirDeCompartir}>
+                Cancelar
+              </button>
+            </div>
+            {pesoElegidos > MAX_WSP_MB * 1024 * 1024 && (
+              <p className="aviso small">Son más de {MAX_WSP_MB} MB: WhatsApp puede rechazar el envío. Mandalos en partes.</p>
+            )}
+            <div className="wsp-fila">
+              {!listos ? (
+                <button type="button" className="btn wsp" disabled={!elegidos.length || !!estadoWsp?.startsWith('Preparando')} onClick={prepararWsp}>
+                  {estadoWsp?.startsWith('Preparando') ? 'Preparando…' : '1. Preparar archivos'}
+                </button>
+              ) : (
+                <button type="button" className="btn wsp listo" onClick={enviarWsp}>
+                  2. Enviar por WhatsApp
+                </button>
+              )}
+              {listos && <span className="muted small">Elegí WhatsApp y después el grupo.</span>}
+            </div>
+            {estadoWsp && <p className="muted small">{estadoWsp}</p>}
+            {estadoWsp?.startsWith('Este navegador') && (
+              <a className="btn small wsp" href="https://web.whatsapp.com/" target="_blank" rel="noreferrer">
+                Abrir WhatsApp Web
+              </a>
+            )}
+          </div>
+        )}
+
         {cargando ? (
           <p className="muted">Cargando…</p>
         ) : !visibles.length ? (
@@ -493,7 +611,24 @@ export default function DocumentosObra({ obra, onClose, onCambio }) {
                 {visibles
                   .filter((d) => d.categoria === c)
                   .map((d) => (
-                    <div key={d.id} className="doc-card">
+                    <div
+                      key={d.id}
+                      className={`doc-card ${compartiendo ? 'eligiendo' : ''} ${elegidos.includes(d.id) ? 'elegido' : ''}`}
+                      onClickCapture={
+                        compartiendo
+                          ? (e) => {
+                              e.preventDefault()
+                              e.stopPropagation()
+                              alternar(d.id)
+                            }
+                          : undefined
+                      }
+                    >
+                      {compartiendo && (
+                        <span className="doc-check" aria-hidden="true">
+                          {elegidos.includes(d.id) ? '✓' : ''}
+                        </span>
+                      )}
                       {esImagen(d.tipo) ? (
                         <button type="button" className="doc-thumb" onClick={() => setVerFoto(d)}>
                           {urls[d.id] && <img src={urls[d.id]} alt={d.nombre} loading="lazy" />}
