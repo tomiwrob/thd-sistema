@@ -56,3 +56,11 @@ export const plantilla = (titulo, filas, link, boton) => `<!doctype html><html><
  </div>
  <p style="font-size:12px;color:#687786;text-align:center;margin-top:14px">Recibís este aviso porque tenés permiso de edición en el sistema de obras.</p>
 </div></body></html>`
+
+/** Direcciones que reciben copia de todos los avisos (además de los administradores).
+ *  Se puede cambiar con la variable AVISOS_EXTRA en Vercel (separadas por coma; vacía = ninguna). */
+export const AVISOS_EXTRA = (process.env.AVISOS_EXTRA ?? 'tomiwroblenski99@gmail.com')
+  .split(',')
+  .map((s) => s.trim().toLowerCase())
+  .filter(emailValido)
+export const conExtra = (lista) => [...new Set([...lista, ...AVISOS_EXTRA])]

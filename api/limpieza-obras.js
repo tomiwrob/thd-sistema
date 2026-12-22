@@ -6,6 +6,7 @@
 // Variables en Vercel: GMAIL_USER, GMAIL_APP_PASSWORD, SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET, VITE_SUPABASE_URL
 // (y SMTP_HOST / SMTP_PORT si se manda desde el correo de la empresa).
 import nodemailer from 'nodemailer'
+import { conExtra } from './_correo.js'
 import tls from 'node:tls'
 import { createClient } from '@supabase/supabase-js'
 
@@ -47,7 +48,7 @@ async function avisar(sb, obra, appUrl, excluir) {
     sb.from('partes_diarios').select('id').eq('obra_id', obra.id),
   ])
   const { data: editores } = await sb.from('perfiles').select('id, email').eq('rol', 'editor')
-  const para = [...new Set((editores || []).filter((e) => e.id !== excluir).map((e) => (e.email || '').toLowerCase()))].filter(emailValido)
+  const para = conExtra([...new Set((editores || []).filter((e) => e.id !== excluir).map((e) => (e.email || '').toLowerCase()))].filter(emailValido))
   if (!para.length) return false
 
   const borraFotos = fecha(fechaBorrado(obra.finalizada_at))
@@ -164,7 +165,7 @@ async function revisarEspacio(sb, appUrl) {
   if (previo && Number(previo.valor) >= nivel && haceDias < 7) return r
 
   const { data: editores } = await sb.from('perfiles').select('email').eq('rol', 'editor')
-  const para = [...new Set((editores || []).map((e) => (e.email || '').toLowerCase()))].filter(emailValido)
+  const para = conExtra([...new Set((editores || []).map((e) => (e.email || '').toLowerCase()))].filter(emailValido))
   if (!para.length) return r
   const fila = (k, usado, limite, p) =>
     `<tr><td style="padding:8px 0;color:#687786;width:160px">${k}</td><td style="padding:8px 0"><strong style="color:${p >= 90 ? '#c0392b' : p >= 80 ? '#b7791f' : '#1c2733'}">${Math.round(p)} %</strong> <span style="color:#687786">(${peso(usado)} de ${peso(limite)})</span></td></tr>`

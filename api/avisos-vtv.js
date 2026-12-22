@@ -2,6 +2,7 @@
 // Avisa por mail a los editores cuando a un vehículo le falta 1 mes o menos para el vencimiento de la VTV.
 // Variables en Vercel: GMAIL_USER, GMAIL_APP_PASSWORD, SUPABASE_SERVICE_ROLE_KEY, CRON_SECRET (y VITE_SUPABASE_URL).
 import nodemailer from 'nodemailer'
+import { conExtra } from './_correo.js'
 import tls from 'node:tls'
 import { createClient } from '@supabase/supabase-js'
 
@@ -36,7 +37,7 @@ export default async function handler(req, res) {
     sb.from('equipos').select('id, nombre'),
     sb.from('perfiles').select('email').eq('rol', 'editor'),
   ])
-  const para = [...new Set((editores || []).map((e) => (e.email || '').toLowerCase()))].filter(emailValido)
+  const para = conExtra([...new Set((editores || []).map((e) => (e.email || '').toLowerCase()))].filter(emailValido))
   if (!para.length) return res.status(200).json({ enviado: false, motivo: 'No hay editores' })
 
   const dias = (v) => Math.round((Date.parse(v.vtv_vencimiento) - Date.parse(hoy)) / 864e5)

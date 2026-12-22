@@ -1,6 +1,6 @@
 // Función de Vercel: avisa por mail a todos los administradores cuando un supervisor completa una visita de obra.
 import { createClient } from '@supabase/supabase-js'
-import { emailValido, enviarA, esc, fila, plantilla } from './_correo.js'
+import { conExtra, emailValido, enviarA, esc, fila, plantilla } from './_correo.js'
 
 const CRUCES = { arroyo: 'Arroyo', calle: 'Calle', ruta: 'Ruta', autopista: 'Autopista', ffcc: 'FFCC' }
 const ARCHIVOS = { proyecto: 'Proyecto', pozo_ataque: 'Pozo de ataque', pozo_salida: 'Pozo de salida' }
@@ -31,7 +31,7 @@ export default async function handler(req, res) {
     sb.from('visita_archivos').select('tipo').eq('visita_id', visitaId),
     sb.from('perfiles').select('email').eq('rol', 'editor'),
   ])
-  const para = [...new Set((editores.data || []).map((e) => (e.email || '').toLowerCase()))].filter(emailValido)
+  const para = conExtra([...new Set((editores.data || []).map((e) => (e.email || '').toLowerCase()))].filter(emailValido))
   if (!para.length) return res.status(200).json({ enviado: false, motivo: 'No hay administradores a quien avisar' })
 
   const cuenta = (t) => (archivos.data || []).filter((a) => a.tipo === t).length

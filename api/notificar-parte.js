@@ -1,6 +1,7 @@
 // Función de Vercel: avisa por mail a los editores cuando se carga un parte diario.
 // Variables de entorno en Vercel: GMAIL_USER, GMAIL_APP_PASSWORD (y las VITE_SUPABASE_* que ya existen).
 import nodemailer from 'nodemailer'
+import { conExtra } from './_correo.js'
 import tls from 'node:tls'
 import { createClient } from '@supabase/supabase-js'
 
@@ -39,9 +40,9 @@ export default async function handler(req, res) {
     p.obra_id ? sb.from('obras').select('numero,supervisor_id').eq('id', p.obra_id).single() : { data: null },
   ])
 
-  const para = [...new Set((editores.data || []).filter((e) => e.id !== u.user.id).map((e) => (e.email || '').toLowerCase()))].filter(
+  const para = conExtra([...new Set((editores.data || []).filter((e) => e.id !== u.user.id).map((e) => (e.email || '').toLowerCase()))].filter(
     emailValido,
-  )
+  ))
   if (!para.length) return res.status(200).json({ enviado: false, motivo: 'No hay editores a quien avisar' })
 
   const cuenta = (t) => (fotos.data || []).filter((f) => f.tipo === t).length
