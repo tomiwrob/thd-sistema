@@ -568,3 +568,11 @@ button.thumb { padding: 0; border: 0; background: none; cursor: zoom-in; }
 select.anulado, input.anulado { background: repeating-linear-gradient(135deg, #f1f3f6 0 8px, #e8ebf0 8px 16px); color: #9aa5b1; cursor: not-allowed; }
 .pill-obrador { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .6px; padding: 3px 9px; border-radius: 6px; background: #fbf1e4; color: #7a4b12; border: 1px solid #e2b77c; white-space: nowrap; }
 .check.todas-obras { margin-top: 8px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+
+/* ---------- Orden por columna ---------- */
+.th-orden { all: unset; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; white-space: nowrap; }
+.th-orden .flecha { font-size: 11px; color: #a9b4c0; line-height: 1; }
+.th-orden:hover .flecha { color: var(--azul); }
+.th-orden.activo { color: var(--azul); }
+.th-orden.activo .flecha { color: var(--azul); }
+.th-orden:focus-visible { outline: 2px solid var(--celeste); outline-offset: 2px; border-radius: 4px; }

@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useState } from 'react'
 import { traducirError } from '../components/CrudTable'
+import { ThOrden, useOrden } from '../components/Orden'
 import { supabase } from '../supabase'
 import { usePermisos } from '../permisos'
 import { claveCliente, exportarExcel, fmtFecha, formatoCuit, hoy } from '../util'
@@ -35,7 +36,10 @@ export default function Clientes() {
 
   const obrasDe = (id) => obras.filter((o) => o.cliente_id === id)
   const t = claveCliente(buscar)
-  const lista = clientes.filter((c) => !t || c.clave?.includes(t) || String(c.cuit || '').replace(/\D/g, '').includes(buscar.replace(/\D/g, '') || '#'))
+  const filtrados = clientes.filter((c) => !t || c.clave?.includes(t) || String(c.cuit || '').replace(/\D/g, '').includes(buscar.replace(/\D/g, '') || '#'))
+  const { ordenadas: lista, orden, cambiar: cambiarOrden } = useOrden(filtrados, (c, k) =>
+    k === 'obras' ? obrasDe(c.id).length : k === 'cuit' ? (c.cuit ? Number(String(c.cuit).replace(/\D/g, '')) : null) : c[k],
+  )
 
   function errorCliente(error) {
     if (/clave_unica/.test(error.message)) return 'Ya existe un cliente con ese nombre (sin contar mayúsculas, acentos, espacios, puntos ni guiones).'
@@ -143,9 +147,15 @@ export default function Clientes() {
           <table>
             <thead>
               <tr>
-                <th>Cliente</th>
-                <th>CUIT</th>
-                <th>Obras</th>
+                <ThOrden clave="nombre" orden={orden} onCambiar={cambiarOrden}>
+                  Cliente
+                </ThOrden>
+                <ThOrden clave="cuit" orden={orden} onCambiar={cambiarOrden}>
+                  CUIT
+                </ThOrden>
+                <ThOrden clave="obras" orden={orden} onCambiar={cambiarOrden}>
+                  Obras
+                </ThOrden>
                 <th></th>
               </tr>
             </thead>

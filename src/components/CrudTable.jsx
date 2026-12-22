@@ -1,3 +1,4 @@
+import { ThOrden, useOrden } from './Orden'
 import { useState } from 'react'
 import { supabase } from '../supabase'
 import { fmtFecha, useRows } from '../util'
@@ -119,7 +120,24 @@ export default function CrudTable({ title, table, fields, fixed = {}, order = 'i
   const visibles = fields.filter((f) => !f.hideInList)
 
   const clave = normalizar(busqueda)
-  const filas = buscar && clave ? rows.filter((r) => normalizar(buscar.texto(r)).includes(clave) || r.id === editId) : rows
+  const filtradas = buscar && clave ? rows.filter((r) => normalizar(buscar.texto(r)).includes(clave) || r.id === editId) : rows
+  const valorOrden = (r, key) => {
+    const f = fields.find((x) => x.key === key)
+    const v = r[key]
+    if (!f || v === null || v === undefined || v === '') return null
+    if (f.ordenar) return f.ordenar(v, r)
+    if (f.type === 'number') return Number(v)
+    if (f.type === 'select') {
+      const o = f.options?.find((x) => String(x.value) === String(v))
+      return o ? String(o.corto ?? o.label) : String(v)
+    }
+    if (f.mostrar) {
+      const m = f.mostrar(v, r)
+      return typeof m === 'string' || typeof m === 'number' ? m : v
+    }
+    return typeof v === 'boolean' ? v : String(v)
+  }
+  const { ordenadas: filas, orden, cambiar: cambiarOrden } = useOrden(filtradas, valorOrden)
 
   return (
     <section className="card">
@@ -171,7 +189,9 @@ export default function CrudTable({ title, table, fields, fixed = {}, order = 'i
             <thead>
               <tr>
                 {visibles.map((f) => (
-                  <th key={f.key}>{f.label}</th>
+                  <ThOrden key={f.key} clave={f.key} orden={orden} onCambiar={cambiarOrden}>
+                    {f.label}
+                  </ThOrden>
                 ))}
                 <th></th>
               </tr>

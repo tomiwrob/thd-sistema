@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../supabase'
+import { ThOrden, useOrden } from '../components/Orden'
 import { usePermisos } from '../permisos'
 
 export default function Usuarios() {
@@ -85,7 +86,9 @@ export default function Usuarios() {
   const supervisores = rows.filter((r) => r.rol === 'supervisor').length
   const pendientes = rows.filter((r) => r.rol === 'pendiente')
   const orden = { pendiente: 0, editor: 1, supervisor: 2, jefe_obra: 3 }
-  const lista = [...rows].sort((a, b) => (orden[a.rol] ?? 3) - (orden[b.rol] ?? 3) || (a.email || '').localeCompare(b.email || ''))
+  const base = [...rows].sort((a, b) => (orden[a.rol] ?? 3) - (orden[b.rol] ?? 3) || (a.email || '').localeCompare(b.email || ''))
+  const nombresRol = { editor: 'Puede editar todo', supervisor: 'Supervisor', jefe_obra: 'Jefe de obra', pendiente: 'Sin acceso' }
+  const { ordenadas: lista, orden: ordenCol, cambiar: cambiarOrden } = useOrden(base, (p, k) => (k === 'rol' ? nombresRol[p.rol] || p.rol : p[k]))
 
   return (
     <section className="card">
@@ -114,9 +117,15 @@ export default function Usuarios() {
           <table>
             <thead>
               <tr>
-                <th>Email</th>
-                <th>Nombre</th>
-                <th>Permiso</th>
+                <ThOrden clave="email" orden={ordenCol} onCambiar={cambiarOrden}>
+                  Email
+                </ThOrden>
+                <ThOrden clave="nombre" orden={ordenCol} onCambiar={cambiarOrden}>
+                  Nombre
+                </ThOrden>
+                <ThOrden clave="rol" orden={ordenCol} onCambiar={cambiarOrden}>
+                  Permiso
+                </ThOrden>
                 {asignados && <th title="Los jefes de obra ven y cargan solo los partes de estos centros de costo">Centros de costo (jefes)</th>}
                 {gestores && <th title="Puede editar, borrar y bajar el Excel del check list de vehículos">Check list vehículos</th>}
               </tr>
