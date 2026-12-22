@@ -102,8 +102,8 @@ export default function Clientes() {
       Clientes: lista.map((c) => ({
         Cliente: c.nombre,
         CUIT: c.cuit || '',
-        Contacto: c.contacto || '',
-        Celular: c.celular || '',
+        'Persona de contacto': c.contacto || '',
+        'Número de contacto': c.celular || '',
         Obras: obrasDe(c.id).length,
         Activas: obrasDe(c.id).filter((o) => estadoObra(o) === 'activa').length,
         'A realizar': obrasDe(c.id).filter((o) => estadoObra(o) === 'a_realizar').length,
@@ -166,7 +166,10 @@ export default function Clientes() {
                   CUIT
                 </ThOrden>
                 <ThOrden clave="contacto" orden={orden} onCambiar={cambiarOrden}>
-                  Contacto
+                  Persona de contacto
+                </ThOrden>
+                <ThOrden clave="celular" orden={orden} onCambiar={cambiarOrden}>
+                  Número de contacto
                 </ThOrden>
                 <ThOrden clave="obras" orden={orden} onCambiar={cambiarOrden}>
                   Obras
@@ -180,7 +183,7 @@ export default function Clientes() {
                 if (editando === c.id)
                   return (
                     <tr key={c.id} className="fila-edicion">
-                      <td colSpan={5}>
+                      <td colSpan={6}>
                         <FilaForm
                           inicial={{ nombre: c.nombre, cuit: c.cuit || '', contacto: c.contacto || '', celular: c.celular || '' }}
                           clientes={clientes.filter((x) => x.id !== c.id)}
@@ -198,14 +201,14 @@ export default function Clientes() {
                         <strong>{c.nombre}</strong>
                       </td>
                       <td data-label="CUIT">{c.cuit || <span className="muted">—</span>}</td>
-                      <td data-label="Contacto">
-                        {c.contacto || (!c.celular && <span className="muted">—</span>)}
-                        {c.celular && (
-                          <div>
-                            <a className="link-maps small" href={`tel:${String(c.celular).replace(/[^\d+]/g, '')}`}>
-                              📞 {c.celular}
-                            </a>
-                          </div>
+                      <td data-label="Persona de contacto">{c.contacto || <span className="muted">—</span>}</td>
+                      <td data-label="Número de contacto">
+                        {c.celular ? (
+                          <a className="link-maps" href={`tel:${String(c.celular).replace(/[^\d+]/g, '')}`}>
+                            📞 {c.celular}
+                          </a>
+                        ) : (
+                          <span className="muted">—</span>
                         )}
                       </td>
                       <td data-label="Obras">
@@ -233,7 +236,7 @@ export default function Clientes() {
                     </tr>
                     {abierto === c.id && (
                       <tr className="fila-detalle">
-                        <td colSpan={5}>
+                        <td colSpan={6}>
                           <ul className="obras-cliente">
                             {os
                               .slice()
@@ -294,11 +297,11 @@ function FilaForm({ inicial, clientes, onGuardar, onCancelar, textoGuardar }) {
         />
       </label>
       <label>
-        <span>Contacto</span>
+        <span>Persona de contacto</span>
         <input value={f.contacto || ''} placeholder="Nombre y apellido" onChange={(e) => setF({ ...f, contacto: e.target.value })} />
       </label>
       <label>
-        <span>Celular</span>
+        <span>Número de contacto</span>
         <input type="tel" inputMode="tel" value={f.celular || ''} placeholder="11 5555-0101" onChange={(e) => setF({ ...f, celular: e.target.value })} />
       </label>
       <div className="row-gap">

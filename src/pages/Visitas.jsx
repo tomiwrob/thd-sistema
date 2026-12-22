@@ -109,8 +109,8 @@ export default function Visitas() {
       'Visitas de obra': lista.map((v) => ({
         'N° de obra': v.numero,
         Cliente: v.cliente || '',
-        'Contacto del cliente': v.contacto_cliente || '',
-        'Celular del contacto': v.contacto_celular || '',
+        'Persona de contacto': v.contacto_cliente || '',
+        'Número de contacto': v.contacto_celular || '',
         Supervisor: nombrePerfil(perfil(v.supervisor_id)),
         Estado: ESTADOS[v.estado]?.label || v.estado,
         'Creada el': fmtFecha(String(v.created_at || '').slice(0, 10)),
@@ -168,7 +168,9 @@ export default function Visitas() {
             <thead>
               <tr>
                 <th>N° obra</th>
-                <th>Cliente / contacto</th>
+                <th>Cliente</th>
+                <th>Persona de contacto</th>
+                <th>Número de contacto</th>
                 <th>Supervisor</th>
                 <th>Cruce</th>
                 <th>Creada</th>
@@ -186,10 +188,15 @@ export default function Visitas() {
                         <span className={`cartel-obra ${ESTADOS[v.estado]?.clase}`}>{ESTADOS[v.estado]?.label}</span>
                       </div>
                     </td>
-                    <td data-label="Cliente / contacto">
-                      {v.cliente || '—'}
-                      {(v.contacto_cliente || v.contacto_celular) && (
-                        <div className="muted small">{[v.contacto_cliente, v.contacto_celular].filter(Boolean).join(' · ')}</div>
+                    <td data-label="Cliente">{v.cliente || '—'}</td>
+                    <td data-label="Persona de contacto">{v.contacto_cliente || <span className="muted">—</span>}</td>
+                    <td data-label="Número de contacto">
+                      {v.contacto_celular ? (
+                        <a className="link-maps" href={telLink(v.contacto_celular)}>
+                          {v.contacto_celular}
+                        </a>
+                      ) : (
+                        <span className="muted">—</span>
                       )}
                     </td>
                     <td data-label="Supervisor">{nombrePerfil(perfil(v.supervisor_id)) || <span className="muted">Sin asignar</span>}</td>
@@ -371,11 +378,11 @@ function NuevaVisita({ perfiles, onListo }) {
         </label>
         <div className="contacto-fila">
           <label>
-            <span>Contacto del cliente</span>
+            <span>Persona de contacto</span>
             <input value={f.contacto_cliente} onChange={(e) => set('contacto_cliente', e.target.value)} placeholder="Nombre y apellido" />
           </label>
           <label>
-            <span>Celular</span>
+            <span>Número de contacto</span>
             <input
               type="tel"
               inputMode="tel"
@@ -542,11 +549,11 @@ function VerVisita({ id, perfil, onVolver }) {
             <dd>{v.cliente || '—'}</dd>
           </div>
           <div>
-            <dt>Contacto del cliente</dt>
+            <dt>Persona de contacto</dt>
             <dd>{v.contacto_cliente || '—'}</dd>
           </div>
           <div>
-            <dt>Celular</dt>
+            <dt>Número de contacto</dt>
             <dd>
               {v.contacto_celular ? (
                 <a className="link-maps" href={telLink(v.contacto_celular)}>
