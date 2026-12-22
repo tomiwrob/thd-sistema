@@ -156,7 +156,7 @@ export default function App() {
   const puedeCargarPartes = puedeEditar || esSupervisor || perfil.rol === 'jefe_obra'
 
   return (
-    <PermisosContext.Provider value={{ puedeEditar, puedeCargarPartes, esGestorChecklist, esSupervisor, rol: perfil.rol, userId, misCentros: perfil.rol === 'jefe_obra' ? misCentros : null }}>
+    <PermisosContext.Provider value={{ puedeEditar, puedeCargarPartes, esGestorChecklist, esSupervisor, rol: perfil.rol, userId, misCentros: perfil.rol === 'jefe_obra' ? misCentros : null, todasLasObras: perfil.rol === 'jefe_obra' && !!perfil.todas_las_obras }}>
     <div className={`app ${menuAbierto ? 'menu-abierto' : ''}`}>
       <header className="top-movil">
         <button className="logo-btn" onClick={() => ir('inicio')} aria-label="Ir al resumen">

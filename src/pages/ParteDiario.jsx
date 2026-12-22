@@ -330,11 +330,12 @@ function ListaPartes({ datos, onNuevo, onVer }) {
 
 function NuevoParte({ datos, usuario, onListo }) {
   const { equipos, centros, personal, obras } = datos
-  const { misCentros } = usePermisos()
-  // Los jefes con centro asignado solo cargan partes de obras y equipos de sus centros
+  const { misCentros, todasLasObras } = usePermisos()
+  // Los jefes con centro asignado solo cargan partes de obras y equipos de sus centros.
+  // Los jefes con "Carga en todas las obras" (equipos sin obra fija, como Obra civil) eligen cualquier obra activa.
   const deMisCentros = (centroId) => !misCentros?.length || misCentros.includes(centroId)
   const obrasActivas = obras.rows.filter(
-    (o) => (o.estado ? o.estado === 'activa' : o.activa !== false) && o.numero && deMisCentros(o.centro_costo_id),
+    (o) => (o.estado ? o.estado === 'activa' : o.activa !== false) && o.numero && (todasLasObras || deMisCentros(o.centro_costo_id)),
   )
   const [f, setF] = useState({
     fecha: hoy(),
@@ -366,7 +367,8 @@ function NuevoParte({ datos, usuario, onListo }) {
 
   const set = (k, v) => setF((x) => ({ ...x, [k]: v }))
   const equiposFiltrados = equipos.rows.filter(
-    (e) => (!f.centro_costo_id || String(e.centro_costo_id) === String(f.centro_costo_id)) && deMisCentros(e.centro_costo_id),
+    (e) =>
+      (todasLasObras || !f.centro_costo_id || String(e.centro_costo_id) === String(f.centro_costo_id)) && deMisCentros(e.centro_costo_id),
   )
 
   function cambiarObrador(si) {
@@ -384,6 +386,20 @@ function NuevoParte({ datos, usuario, onListo }) {
 
   function elegirObra(id) {
     const o = obras.rows.find((x) => String(x.id) === String(id))
+    if (todasLasObras) {
+      // El equipo no depende de la obra: el parte queda en el centro de costo del equipo
+      const eq = equipos.rows.find((e) => String(e.id) === String(f.equipo_id))
+      setF((x) => ({
+        ...x,
+        obra_id: id,
+        ubicacion: o?.ubicacion || '',
+        cliente: o?.cliente || '',
+        centro_costo_id: eq ? String(eq.centro_costo_id) : o?.centro_costo_id ? String(o.centro_costo_id) : '',
+      }))
+      const mios = equipos.rows.filter((e) => deMisCentros(e.centro_costo_id))
+      if (!f.equipo_id && misCentros?.length && mios.length === 1) elegirEquipo(mios[0].id)
+      return
+    }
     const eqs = o ? equipos.rows.filter((e) => e.centro_costo_id === o.centro_costo_id) : []
     setF((x) => ({
       ...x,

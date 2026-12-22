@@ -93,7 +93,7 @@ export default function Usuarios() {
       <p className="muted small" style={{ marginTop: 0 }}>
         <strong>Puede editar todo:</strong> carga, modifica y borra cualquier dato. <strong>Jefe de obra:</strong> carga
         partes diarios con sus fotos y ve el resto sin modificarlo. <strong>Supervisor:</strong> además de cargar partes, confirma u observa los partes de las obras que tiene asignadas en “Obras”. <strong>Sin acceso:</strong> cuentas nuevas creadas
-        desde la pantalla de ingreso, que todavía no ven nada hasta que las apruebes. <strong>Centros de costo:</strong> tocá los centros de cada jefe de obra; solo va a ver y cargar los partes de esos centros (puede tener más de uno). <strong>Check list vehículos:</strong> quién puede editar, borrar y bajar el Excel de los check lists (cargarlos pueden todos).
+        desde la pantalla de ingreso, que todavía no ven nada hasta que las apruebes. <strong>Centros de costo:</strong> tocá los centros de cada jefe de obra; solo va a ver y cargar los partes de esos centros (puede tener más de uno). <strong>Carga en todas las obras:</strong> para equipos sin obra fija (por ejemplo Obra civil): ese jefe elige cualquier obra activa y el parte queda en el centro de costo de su equipo. <strong>Check list vehículos:</strong> quién puede editar, borrar y bajar el Excel de los check lists (cargarlos pueden todos).
       </p>
       {pendientes.length > 0 && (
         <p className="aviso">
@@ -187,6 +187,17 @@ export default function Usuarios() {
                           ))}
                           {!asignados.some((a) => a.perfil_id === p.id) && <span className="sin-centro">Sin asignar: ve solo sus partes</span>}
                         </div>
+                      ) : null}
+                      {p.rol === 'jefe_obra' ? (
+                        <label className="check todas-obras" title="Para equipos sin obra fija (por ejemplo Obra civil): puede cargar partes en cualquier obra activa">
+                          <input
+                            type="checkbox"
+                            checked={!!p.todas_las_obras}
+                            disabled={guardando === p.id}
+                            onChange={() => cambiar(p, { todas_las_obras: !p.todas_las_obras })}
+                          />
+                          <span>Carga en todas las obras</span>
+                        </label>
                       ) : (
                         <span className="muted small">{p.rol === 'pendiente' ? '—' : 'Ve todos los partes'}</span>
                       )}

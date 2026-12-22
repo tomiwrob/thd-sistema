@@ -567,3 +567,4 @@ button.thumb { padding: 0; border: 0; background: none; cursor: zoom-in; }
 .obrador-aviso { background: #fbf1e4; border-color: #e2b77c; color: #5c3a0e; }
 select.anulado, input.anulado { background: repeating-linear-gradient(135deg, #f1f3f6 0 8px, #e8ebf0 8px 16px); color: #9aa5b1; cursor: not-allowed; }
 .pill-obrador { display: inline-block; font-size: 11px; font-weight: 800; letter-spacing: .6px; padding: 3px 9px; border-radius: 6px; background: #fbf1e4; color: #7a4b12; border: 1px solid #e2b77c; white-space: nowrap; }
+.check.todas-obras { margin-top: 8px; font-size: 13px; font-weight: 600; white-space: nowrap; }
