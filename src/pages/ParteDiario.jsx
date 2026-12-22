@@ -330,7 +330,18 @@ function ListaPartes({ datos, onNuevo, onVer }) {
 
 function NuevoParte({ datos, usuario, onListo }) {
   const { equipos, centros, personal, obras } = datos
-  const { misCentros, todasLasObras } = usePermisos()
+  const { misCentros, todasLasObras: todasCtx, userId, rol } = usePermisos()
+  // Se vuelve a leer al abrir el formulario, por si un administrador lo cambió recién
+  const [todasLasObras, setTodasLasObras] = useState(!!todasCtx)
+  useEffect(() => {
+    if (!userId || rol !== 'jefe_obra') return
+    supabase
+      .from('perfiles')
+      .select('todas_las_obras')
+      .eq('id', userId)
+      .maybeSingle()
+      .then(({ data, error }) => !error && data && setTodasLasObras(!!data.todas_las_obras))
+  }, [userId, rol])
   // Los jefes con centro asignado solo cargan partes de obras y equipos de sus centros.
   // Los jefes con "Carga en todas las obras" (equipos sin obra fija, como Obra civil) eligen cualquier obra activa.
   const deMisCentros = (centroId) => !misCentros?.length || misCentros.includes(centroId)

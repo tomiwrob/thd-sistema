@@ -70,7 +70,12 @@ export default function Usuarios() {
     setMsg(null)
     const { error } = await supabase.from('perfiles').update(cambios).eq('id', p.id)
     setGuardando(null)
-    if (error) return setMsg(error.message)
+    if (error)
+      return setMsg(
+        /todas_las_obras/.test(error.message)
+          ? 'Falta correr en Supabase la actualización 025 (jefes que cargan en todas las obras). Hasta entonces esta opción no se guarda.'
+          : error.message,
+      )
     setRows((rs) => rs.map((r) => (r.id === p.id ? { ...r, ...cambios } : r)))
     window.dispatchEvent(new Event('perfiles-cambiaron'))
   }

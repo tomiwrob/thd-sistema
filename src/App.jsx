@@ -55,6 +55,16 @@ export default function App() {
   useEffect(() => {
     cargarPerfil()
   }, [cargarPerfil])
+  // Si un administrador cambia los permisos, se toman al volver a la app (sin cerrar sesión)
+  useEffect(() => {
+    const refrescar = () => document.visibilityState === 'visible' && cargarPerfil()
+    document.addEventListener('visibilitychange', refrescar)
+    window.addEventListener('focus', refrescar)
+    return () => {
+      document.removeEventListener('visibilitychange', refrescar)
+      window.removeEventListener('focus', refrescar)
+    }
+  }, [cargarPerfil])
 
   // ¿Puede editar y bajar el Excel del check list de vehículos?
   const [esGestorChecklist, setEsGestorChecklist] = useState(false)
