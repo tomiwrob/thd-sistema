@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../supabase'
 import { usePermisos } from '../permisos'
-import { fmtFecha, nombreObra } from '../util'
+import { fmtFecha, nombreObra, textoCanos } from '../util'
 
 export const CATEGORIAS_DOC = {
   interferencias: 'Interferencias',
@@ -318,6 +318,7 @@ export default function DocumentosObra({ obra, onClose, onCambio }) {
   const [elegidos, setElegidos] = useState([])
   const [listos, setListos] = useState(null) // File[] ya descargados, listos para compartir
   const [estadoWsp, setEstadoWsp] = useState(null)
+  const [mensajeOk, setMensajeOk] = useState(false) // el mensaje con los datos ya se mandó (o copió)
   const [borradaEl, setBorradaEl] = useState(obra.documentacion_eliminada_at || null)
   const input = useRef(null)
 
@@ -466,15 +467,37 @@ export default function DocumentosObra({ obra, onClose, onCambio }) {
 
   const MAX_WSP_MB = 100
   const pesoElegidos = docs.filter((d) => elegidos.includes(d.id)).reduce((t, d) => t + (d.tamano || 0), 0)
-  const textoWsp = `Obra ${nombreObra(obra)}${obra.cliente ? ` · ${obra.cliente}` : ''}`
+  // Mensaje que va antes de los documentos: cliente, caños, largo y ubicación (datos de la obra)
+  const canosObra = textoCanos(obra.configuracion_canos)
+  const largoObra = obra.largo_m !== null && obra.largo_m !== undefined && obra.largo_m !== '' ? `${Number(obra.largo_m).toLocaleString('es-AR')} m` : ''
+  const mapsObra = obra.maps_url || ''
+  const faltanWsp = [!canosObra && 'cantidad de caños', !largoObra && 'largo del cruce', !mapsObra && 'link de Google Maps'].filter(Boolean)
+  const mensajeWsp = [
+    obra.cliente && `*Cliente:* ${obra.cliente}`,
+    canosObra && `*Caños:* ${canosObra}`,
+    largoObra && `*Largo del cruce:* ${largoObra}`,
+    mapsObra && `*Ubicación:* ${mapsObra}`,
+  ]
+    .filter(Boolean)
+    .join('\n')
+  async function copiarMensaje() {
+    try {
+      await navigator.clipboard.writeText(mensajeWsp)
+      return true
+    } catch {
+      return false
+    }
+  }
   function alternar(id) {
     setListos(null)
+    setMensajeOk(false)
     setElegidos((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id]))
   }
   function salirDeCompartir() {
     setCompartiendo(false)
     setElegidos([])
     setListos(null)
+    setMensajeOk(false)
     setEstadoWsp(null)
   }
   // Paso 1: bajar los archivos elegidos (el navegador pide compartir enseguida después de un toque, por eso son dos pasos)
@@ -482,6 +505,7 @@ export default function DocumentosObra({ obra, onClose, onCambio }) {
     const lista = docs.filter((d) => elegidos.includes(d.id))
     if (!lista.length) return
     setListos(null)
+    setMensajeOk(false)
     const files = []
     for (let i = 0; i < lista.length; i++) {
       const d = lista[i]
@@ -499,7 +523,8 @@ export default function DocumentosObra({ obra, onClose, onCambio }) {
       setEstadoWsp(null)
       return
     }
-    // Este navegador no comparte archivos: se descargan y se abre WhatsApp Web para adjuntarlos
+    // Este navegador no comparte archivos: se copia el mensaje, se descargan los archivos y se adjuntan en WhatsApp Web
+    const copiado = mensajeWsp ? await copiarMensaje() : false
     for (const f of files) {
       const u = URL.createObjectURL(f)
       const a = document.createElement('a')
@@ -511,14 +536,31 @@ export default function DocumentosObra({ obra, onClose, onCambio }) {
       setTimeout(() => URL.revokeObjectURL(u), 4000)
     }
     setEstadoWsp(
-      `Este navegador no permite compartir archivos directo. Se descargaron ${files.length} archivo${files.length > 1 ? 's' : ''}: abrí el grupo en WhatsApp Web y arrastralos al chat.`,
+      `Este navegador no permite compartir archivos directo. ${copiado ? 'Se copió el mensaje y se' : 'Se'} descargaron ${files.length} archivo${files.length > 1 ? 's' : ''}: abrí el grupo en WhatsApp Web, ${copiado ? 'pegá el mensaje (Ctrl+V), ' : ''}y después arrastrá los archivos al chat.`,
     )
   }
-  // Paso 2: abrir el menú de compartir del celular / PC con los archivos adjuntos
+  // Paso 2: el mensaje con los datos de la obra, solo, para que llegue antes que los documentos
+  async function enviarMensajeWsp() {
+    setEstadoWsp(null)
+    if (navigator.share) {
+      try {
+        await navigator.share({ text: mensajeWsp })
+        setMensajeOk(true)
+        return
+      } catch (e) {
+        if (e?.name === 'AbortError') return
+      }
+    }
+    if (await copiarMensaje()) {
+      setMensajeOk(true)
+      setEstadoWsp('Se copió el mensaje: pegalo en el grupo y después tocá "3. Enviar archivos".')
+    } else setEstadoWsp('No se pudo compartir ni copiar el mensaje. Copialo del cuadro de arriba.')
+  }
+  // Paso 3: los archivos, sin texto (el mensaje ya se mandó aparte)
   async function enviarWsp() {
     if (!listos) return
     try {
-      await navigator.share({ files: listos, title: textoWsp, text: textoWsp })
+      await navigator.share({ files: listos })
       salirDeCompartir()
     } catch (e) {
       if (e?.name !== 'AbortError') setEstadoWsp(`No se pudo compartir: ${e.message}`)
@@ -669,17 +711,42 @@ export default function DocumentosObra({ obra, onClose, onCambio }) {
             {pesoElegidos > MAX_WSP_MB * 1024 * 1024 && (
               <p className="aviso small">Son más de {MAX_WSP_MB} MB: WhatsApp puede rechazar el envío. Mandalos en partes.</p>
             )}
+            {mensajeWsp ? (
+              <div className="wsp-mensaje">
+                <span className="muted small">Mensaje que se manda antes de los documentos:</span>
+                <pre>{mensajeWsp.replace(/\*/g, '')}</pre>
+              </div>
+            ) : null}
+            {faltanWsp.length > 0 && (
+              <p className="aviso small">
+                A esta obra le falta: <strong>{faltanWsp.join(', ')}</strong>. Se puede mandar igual (esa línea no va en el mensaje), o completarlo antes con
+                Editar en la lista de obras.
+              </p>
+            )}
             <div className="wsp-fila">
               {!listos ? (
                 <button type="button" className="btn wsp" disabled={!elegidos.length || !!estadoWsp?.startsWith('Preparando')} onClick={prepararWsp}>
                   {estadoWsp?.startsWith('Preparando') ? 'Preparando…' : '1. Preparar archivos'}
                 </button>
+              ) : !mensajeOk && mensajeWsp ? (
+                <>
+                  <button type="button" className="btn wsp listo" onClick={enviarMensajeWsp}>
+                    2. Enviar mensaje con los datos
+                  </button>
+                  <button type="button" className="btn small ghost" onClick={() => setMensajeOk(true)}>
+                    Saltear
+                  </button>
+                </>
               ) : (
                 <button type="button" className="btn wsp listo" onClick={enviarWsp}>
-                  2. Enviar por WhatsApp
+                  {mensajeWsp ? '3. Enviar archivos' : '2. Enviar archivos'}
                 </button>
               )}
-              {listos && <span className="muted small">Elegí WhatsApp y después el grupo.</span>}
+              {listos && (
+                <span className="muted small">
+                  {!mensajeOk && mensajeWsp ? 'Elegí WhatsApp y el grupo. Después volvé acá para mandar los archivos.' : 'Elegí WhatsApp y el mismo grupo.'}
+                </span>
+              )}
             </div>
             {estadoWsp && <p className="muted small">{estadoWsp}</p>}
             {estadoWsp?.startsWith('Este navegador') && (

@@ -605,3 +605,4 @@ select.anulado, input.anulado { background: repeating-linear-gradient(135deg, #f
 .thumb.elegible .doc-check { top: 4px; left: 4px; width: 20px; height: 20px; font-size: 12px; }
 .thumb.elegible.elegido { outline: 3px solid var(--azul); outline-offset: -2px; }
 .thumb.elegible.elegido .doc-check { background: var(--azul); }
+.wsp-mensaje pre { margin: 4px 0 0; padding: 8px 10px; background: #fff; border: 1px solid #c9ecd5; border-radius: 8px; font: inherit; font-size: 13px; white-space: pre-wrap; word-break: break-word; }
