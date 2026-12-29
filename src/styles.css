@@ -607,3 +607,26 @@ select.anulado, input.anulado { background: repeating-linear-gradient(135deg, #f
 .thumb.elegible.elegido .doc-check { background: var(--azul); }
 .wsp-mensaje pre { margin: 4px 0 0; padding: 8px 10px; background: #fff; border: 1px solid #c9ecd5; border-radius: 8px; font: inherit; font-size: 13px; white-space: pre-wrap; word-break: break-word; }
 .row-gap .btn.wsp { margin: 0; }
+
+/* ---------- Resumen: ¿dónde están trabajando? ---------- */
+.donde-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
+.donde-card { border: 1px solid var(--borde); border-left: 5px solid #2f9e5b; border-radius: 12px; padding: 12px 14px; background: #fff; display: grid; gap: 6px; align-content: start; }
+.donde-card.obrador { border-left-color: #c08a3e; }
+.donde-card.viejo { border-left-color: #c9ced6; background: #fafbfc; }
+.donde-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.donde-cod { font-size: 20px; font-weight: 800; color: var(--azul); letter-spacing: .3px; }
+.donde-cuando { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .5px; padding: 3px 8px; border-radius: 99px; background: #eef1f5; color: #5b6878; }
+.donde-cuando.hoy { background: #e3f5ea; color: #1f7a45; }
+.donde-cuando.viejo { background: #fdf0e1; color: #9a5b12; }
+.donde-obra { display: grid; gap: 1px; line-height: 1.25; }
+.donde-obra strong { font-size: 16px; }
+.donde-obra span:not(.pill-obrador) { font-size: 13px; color: var(--azul); font-weight: 600; }
+.donde-ubic { font-size: 14px; line-height: 1.3; }
+.donde-ubic small { color: var(--muted); }
+.donde-pie { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; font-size: 12px; color: var(--muted); border-top: 1px dashed var(--borde); padding-top: 6px; margin-top: 2px; }
+.donde-pie a, .donde-pie .link { font-weight: 700; color: var(--azul); background: none; border: 0; padding: 0; cursor: pointer; font: inherit; font-weight: 700; text-decoration: underline; }
+.donde-pie > span { margin-right: auto; }
+.donde-previa { font-size: 12.5px; line-height: 1.35; color: var(--texto, #1c2733); margin-top: 4px; }
+.donde-dato { font-size: 13px; }
+.donde-dato > span { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); margin-right: 4px; }
+.donde-card { grid-template-rows: auto; }

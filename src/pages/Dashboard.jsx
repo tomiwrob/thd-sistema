@@ -102,6 +102,8 @@ export default function Dashboard({ ir }) {
         <Kpi titulo="Último parte" valor={d.partes[0] ? fmtFecha(d.partes[0].fecha) : '—'} chico />
       </div>
 
+      <DondeTrabajan centros={d.centros} equipos={d.equipos} />
+
       <section className="card">
         <div className="card-head">
           <h3>Stock actual de cañería</h3>
@@ -254,5 +256,141 @@ function AvisoEspacio({ ir }) {
         </button>
       )}
     </div>
+  )
+}
+
+/* ---------------------------------------------------------------- ¿Dónde están trabajando? */
+
+// Centros de costo principales, en este orden
+const CENTROS_PRINCIPALES = ['H532', 'H510', 'H520', 'H520 IR']
+const normCodigo = (c) => String(c || '').toUpperCase().replace(/[\s._-]+/g, '')
+const DIAS_SIN_PARTE_ALERTA = 2
+
+function diasDesde(fechaIso) {
+  const [y, m, dd] = fechaIso.split('-').map(Number)
+  const f = new Date(y, m - 1, dd)
+  const h = new Date()
+  h.setHours(0, 0, 0, 0)
+  return Math.round((h - f) / 864e5)
+}
+
+function DondeTrabajan({ centros, equipos }) {
+  const [ultimos, setUltimos] = useState(null)
+  const principales = CENTROS_PRINCIPALES.map((cod) => ({
+    cod,
+    c: centros.find((x) => normCodigo(x.codigo) === normCodigo(cod)),
+  }))
+
+  useEffect(() => {
+    ;(async () => {
+      const campos = 'id,fecha,obra_id,ubicacion,cliente,equipo_id,obrador,estado,gps_lat,gps_lng,usuario'
+      // Último parte de cada centro (por fecha del parte) y, si fue de obrador, la última obra en la que estuvo
+      const ultimo = (c, conObra) => {
+        let q = supabase.from('partes_diarios').select(campos).eq('centro_costo_id', c.id)
+        if (conObra) q = q.not('obra_id', 'is', null)
+        return q.order('fecha', { ascending: false }).order('id', { ascending: false }).limit(1).maybeSingle()
+      }
+      const partes = (await Promise.all(principales.map(({ c }) => (c ? ultimo(c) : Promise.resolve({ data: null }))))).map((r) => r.data)
+      const previas = (
+        await Promise.all(principales.map(({ c }, i) => (c && partes[i]?.obrador ? ultimo(c, true) : Promise.resolve({ data: null }))))
+      ).map((r) => r.data)
+      const idsObra = [...new Set([...partes, ...previas].filter((p) => p?.obra_id).map((p) => p.obra_id))]
+      const { data: obras } = idsObra.length
+        ? await supabase.from('obras').select('id,numero,nombre_obra,ubicacion,cliente,maps_url,supervisor_id').in('id', idsObra)
+        : { data: [] }
+      const idsSup = [...new Set((obras || []).map((o) => o.supervisor_id).filter(Boolean))]
+      const { data: sups } = idsSup.length ? await supabase.from('perfiles').select('id,nombre,email').in('id', idsSup) : { data: [] }
+      const conObra = (p) => {
+        if (!p) return null
+        const obra = (obras || []).find((o) => o.id === p.obra_id)
+        const sup = obra && (sups || []).find((x) => x.id === obra.supervisor_id)
+        return { ...p, obra, supervisor: sup ? sup.nombre || sup.email : null }
+      }
+      setUltimos(partes.map((p, i) => (p ? { ...conObra(p), previa: conObra(previas[i]) } : null)))
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [centros])
+
+  return (
+    <section className="card">
+      <div className="card-head">
+        <h3>¿Dónde están trabajando?</h3>
+        <span className="muted small">Según el último parte cargado de cada equipo</span>
+      </div>
+      <div className="donde-grid">
+        {principales.map(({ cod, c }, i) => {
+          const p = ultimos?.[i]
+          const eq = p && equipos.find((e) => e.id === p.equipo_id)
+          const dias = p ? diasDesde(p.fecha) : null
+          const cuando = dias === null ? '' : dias <= 0 ? 'Hoy' : dias === 1 ? 'Ayer' : `Hace ${dias} días`
+          const viejo = dias !== null && dias >= DIAS_SIN_PARTE_ALERTA
+          const maps = p?.obra?.maps_url || (p?.gps_lat != null ? `https://www.google.com/maps?q=${p.gps_lat},${p.gps_lng}` : null)
+          return (
+            <div key={cod} className={`donde-card ${p?.obrador ? 'obrador' : ''} ${viejo ? 'viejo' : ''}`}>
+              <div className="donde-top">
+                <span className="donde-cod">{c?.codigo || cod}</span>
+                {p && <span className={`donde-cuando ${viejo ? 'viejo' : dias <= 0 ? 'hoy' : ''}`}>{cuando}</span>}
+              </div>
+              {!c ? (
+                <p className="muted small">No hay un centro de costo “{cod}” cargado.</p>
+              ) : !ultimos ? (
+                <p className="muted small">Cargando…</p>
+              ) : !p ? (
+                <p className="muted small">Todavía no cargó ningún parte.</p>
+              ) : (
+                <>
+                  {p.obrador ? (
+                    <div className="donde-obra">
+                      <span className="pill-obrador">OBRADOR</span>
+                      {p.previa?.obra ? (
+                        <small className="donde-previa">
+                          Última obra: <strong>N° {p.previa.obra.numero}</strong>
+                          {p.previa.obra.nombre_obra ? ` · ${p.previa.obra.nombre_obra}` : ''} · {p.previa.obra.ubicacion || p.previa.ubicacion}
+                          {(p.previa.obra.cliente || p.previa.cliente) && ` · ${p.previa.obra.cliente || p.previa.cliente}`} ({fmtFecha(p.previa.fecha)})
+                        </small>
+                      ) : (
+                        <small className="donde-previa">Sin obras anteriores registradas.</small>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="donde-obra">
+                      <strong>N° {p.obra?.numero || '—'}</strong>
+                      {p.obra?.nombre_obra && <span>{p.obra.nombre_obra}</span>}
+                    </div>
+                  )}
+                  {!p.obrador && (
+                    <div className="donde-ubic">
+                      📍 {p.obra?.ubicacion || p.ubicacion || 'Sin ubicación'}
+                    </div>
+                  )}
+                  {!p.obrador && (p.obra?.cliente || p.cliente) && (
+                    <div className="donde-dato">
+                      <span>Cliente</span> {p.obra?.cliente || p.cliente}
+                    </div>
+                  )}
+                  {!p.obrador && (
+                    <div className="donde-dato">
+                      <span>Supervisor</span> {p.supervisor || <em className="muted">sin asignar</em>}
+                    </div>
+                  )}
+                  <div className="donde-pie">
+                    <span>
+                      {fmtFecha(p.fecha)}
+                      {eq ? ` · ${eq.nombre}` : ''}
+                    </span>
+                    {maps && !p.obrador && (
+                      <a href={maps} target="_blank" rel="noreferrer">
+                        Mapa
+                      </a>
+                    )}
+                    <a href={`/?parte=${p.id}`}>Ver parte</a>
+                  </div>
+                </>
+              )}
+            </div>
+          )
+        })}
+      </div>
+    </section>
   )
 }
