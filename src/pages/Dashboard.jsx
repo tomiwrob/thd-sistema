@@ -3,7 +3,7 @@ import StockCards from '../components/StockCards'
 import ResumenEquipo from '../components/ResumenEquipo'
 import { supabase } from '../supabase'
 import { fmtFecha, hoy } from '../util'
-import { usePuedeEditar } from '../permisos'
+import { usePermisos, usePuedeEditar } from '../permisos'
 import { porcentajeEspacio, useEspacio } from './Espacio'
 
 const sumar = (rows) => rows.reduce((t, r) => t + Number(r.cantidad || 0), 0)
@@ -13,6 +13,7 @@ export default function Dashboard({ ir }) {
   const [error, setError] = useState(null)
   const [verEquipo, setVerEquipo] = useState(null)
   const puedeEditar = usePuedeEditar()
+  const { esSupervisor } = usePermisos()
 
   useEffect(() => {
     ;(async () => {
@@ -102,7 +103,7 @@ export default function Dashboard({ ir }) {
         <Kpi titulo="Último parte" valor={d.partes[0] ? fmtFecha(d.partes[0].fecha) : '—'} chico />
       </div>
 
-      <DondeTrabajan centros={d.centros} equipos={d.equipos} />
+      {(puedeEditar || esSupervisor) && <DondeTrabajan centros={d.centros} equipos={d.equipos} />}
 
       <section className="card">
         <div className="card-head">
