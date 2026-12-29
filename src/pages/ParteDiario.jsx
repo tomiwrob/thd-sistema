@@ -902,7 +902,13 @@ function VerParte({ id, datos, onVolver }) {
           ← Volver
         </button>
       </div>
-      <Revision parte={parte} obra={obra} onCambio={() => setVersion((v) => v + 1)} />
+      <Revision
+        parte={parte}
+        obra={obra}
+        equipo={equipos.rows.find((e) => e.id === parte.equipo_id)}
+        centro={centros.rows.find((c) => c.id === (obra?.centro_costo_id ?? parte.centro_costo_id))}
+        onCambio={() => setVersion((v) => v + 1)}
+      />
       <dl className="ficha">
         <dt>Obra</dt>
         <dd>{parte.obrador ? <span className="pill-obrador">OBRADOR</span> : obra?.numero ? `N° ${obra.numero}` : nombreObra(obra) || '—'}</dd>
@@ -1006,7 +1012,42 @@ function VerParte({ id, datos, onVolver }) {
 
 /* ---------------------------------------------------------------- Confirmación del supervisor */
 
-function Revision({ parte, obra, onCambio }) {
+/** Texto para WhatsApp de un parte observado: datos de la obra y la observación. */
+function mensajeObservado(parte, obra, equipo, centro) {
+  const lineas = [
+    '⚠️ *PARTE DIARIO OBSERVADO*',
+    '',
+    obra?.numero && `*Obra:* N° ${obra.numero}${obra.nombre_obra ? ` · ${obra.nombre_obra}` : ''}`,
+    (obra?.ubicacion || parte.ubicacion) && `*Ubicación:* ${obra?.ubicacion || parte.ubicacion}`,
+    (obra?.cliente || parte.cliente) && `*Cliente:* ${obra?.cliente || parte.cliente}`,
+    centro && `*Centro de costo:* ${centro.codigo}${centro.nombre ? ` · ${centro.nombre}` : ''}`,
+    obra?.maps_url && `*Google Maps:* ${obra.maps_url}`,
+    `*Fecha del parte:* ${fmtFecha(parte.fecha)}`,
+    equipo && `*Equipo:* ${equipo.nombre}`,
+    parte.usuario && `*Cargado por:* ${parte.usuario}`,
+    '',
+    `*Observación:* ${parte.comentario_revision || '—'}`,
+    parte.revisado_nombre && `*Observado por:* ${parte.revisado_nombre}`,
+    '',
+    `Ver el parte: ${window.location.origin}/?parte=${parte.id}`,
+  ]
+  return lineas.filter((l) => l !== null && l !== undefined && l !== false).join('\n')
+}
+
+async function compartirObservado(texto) {
+  if (navigator.share) {
+    try {
+      await navigator.share({ text: texto })
+      return
+    } catch (e) {
+      if (e?.name === 'AbortError') return
+    }
+  }
+  // PC o navegador sin menú de compartir: WhatsApp (o WhatsApp Web) con el mensaje escrito, eligiendo el chat o grupo
+  window.open(`https://wa.me/?text=${encodeURIComponent(texto)}`, '_blank', 'noopener')
+}
+
+function Revision({ parte, obra, equipo, centro, onCambio }) {
   const { puedeEditar, userId } = usePermisos()
   const [modo, setModo] = useState(null) // null | 'observar' | 'corregir'
   const [texto, setTexto] = useState('')
@@ -1066,6 +1107,11 @@ function Revision({ parte, obra, onCambio }) {
       )}
       {puedeRevisar && parte.estado !== 'pendiente' && !modo && (
         <div className="row-gap">
+          {parte.estado === 'observado' && (
+            <button className="btn wsp small" onClick={() => compartirObservado(mensajeObservado(parte, obra, equipo, centro))}>
+              🟢 Compartir por WhatsApp
+            </button>
+          )}
           {parte.estado === 'observado' && (
             <button className="btn ghost small" disabled={ocupado} onClick={() => llamar('revisar_parte', { p_id: parte.id, p_estado: 'confirmado' })}>
               Confirmar igual
