@@ -90,13 +90,23 @@ export default function ParteDiario({ usuario }) {
 
   if (modo.tipo === 'nuevo')
     return <NuevoParte datos={datos} usuario={usuario} onListo={() => setModo({ tipo: 'lista' })} />
-  if (modo.tipo === 'ver') return <VerParte id={modo.id} datos={datos} onVolver={() => setModo({ tipo: 'lista' })} />
-  return <ListaPartes datos={datos} onNuevo={() => setModo({ tipo: 'nuevo' })} onVer={(id) => setModo({ tipo: 'ver', id })} />
+  if (modo.tipo === 'editar')
+    return <EditarParte id={modo.id} datos={datos} usuario={usuario} onListo={() => setModo({ tipo: 'ver', id: modo.id })} />
+  if (modo.tipo === 'ver')
+    return <VerParte id={modo.id} datos={datos} onVolver={() => setModo({ tipo: 'lista' })} onEditar={() => setModo({ tipo: 'editar', id: modo.id })} />
+  return (
+    <ListaPartes
+      datos={datos}
+      onNuevo={() => setModo({ tipo: 'nuevo' })}
+      onVer={(id) => setModo({ tipo: 'ver', id })}
+      onEditar={(id) => setModo({ tipo: 'editar', id })}
+    />
+  )
 }
 
 /* ---------------------------------------------------------------- Lista */
 
-function ListaPartes({ datos, onNuevo, onVer }) {
+function ListaPartes({ datos, onNuevo, onVer, onEditar }) {
   const puedeEditar = usePuedeEditar()
   const puedeCargar = usePuedeCargarPartes()
   const { esSupervisor, userId, misCentros } = usePermisos()
@@ -310,6 +320,11 @@ function ListaPartes({ datos, onNuevo, onVer }) {
                     >
                       {p.estado === 'pendiente' && misObras.includes(p.obra_id) ? 'Revisar' : 'Ver'}
                     </button>
+                    {puedeCargar && (
+                      <button className="btn small ghost" onClick={() => onEditar(p.id)}>
+                        Editar
+                      </button>
+                    )}
                     {puedeEditar && (
                       <button className="btn small danger" onClick={() => borrar(p)}>
                         Borrar
@@ -328,7 +343,37 @@ function ListaPartes({ datos, onNuevo, onVer }) {
 
 /* ---------------------------------------------------------------- Nuevo */
 
-function NuevoParte({ datos, usuario, onListo }) {
+/** Carga el parte con su personal y fotos y abre el mismo formulario en modo edición */
+function EditarParte({ id, datos, usuario, onListo }) {
+  const [inicial, setInicial] = useState(null)
+  const [error, setError] = useState(null)
+  useEffect(() => {
+    ;(async () => {
+      const [p, pp, pf] = await Promise.all([
+        supabase.from('partes_diarios').select('*').eq('id', id).single(),
+        supabase.from('parte_personal').select('*').eq('parte_id', id).order('apellido'),
+        supabase.from('parte_fotos').select('*').eq('parte_id', id).order('id'),
+      ])
+      if (p.error) return setError(p.error.message)
+      const fotos = pf.data || []
+      if (fotos.length) {
+        const { data: urls } = await supabase.storage.from('fotos').createSignedUrls(
+          fotos.map((f) => f.path),
+          60 * 60,
+        )
+        fotos.forEach((f, i) => (f.url = urls?.[i]?.signedUrl))
+      }
+      setInicial({ parte: p.data, personal: pp.data || [], fotos })
+    })()
+  }, [id])
+  if (error) return <p className="error">{error}</p>
+  if (!inicial) return <p className="muted">Cargando parte…</p>
+  return <NuevoParte datos={datos} usuario={usuario} inicial={inicial} onListo={onListo} />
+}
+
+function NuevoParte({ datos, usuario, onListo, inicial }) {
+  const editando = Boolean(inicial)
+  const pi = inicial?.parte
   const { equipos, centros, personal, obras } = datos
   const { misCentros, todasLasObras: todasCtx, userId, rol } = usePermisos()
   // Se vuelve a leer al abrir el formulario, por si un administrador lo cambió recién
@@ -346,24 +391,52 @@ function NuevoParte({ datos, usuario, onListo }) {
   // Los jefes con "Carga en todas las obras" (equipos sin obra fija, como Obra civil) eligen cualquier obra activa.
   const deMisCentros = (centroId) => !misCentros?.length || misCentros.includes(centroId)
   const obrasActivas = obras.rows.filter(
-    (o) => (o.estado ? o.estado === 'activa' : o.activa !== false) && o.numero && (todasLasObras || deMisCentros(o.centro_costo_id)),
+    (o) =>
+      (editando && String(o.id) === String(pi.obra_id)) || // al editar, la obra del parte aparece aunque ya no esté activa
+      ((o.estado ? o.estado === 'activa' : o.activa !== false) && o.numero && (todasLasObras || deMisCentros(o.centro_costo_id))),
   )
-  const [f, setF] = useState({
-    fecha: hoy(),
-    obrador: false,
-    obra_id: '',
-    ubicacion: '',
-    cliente: '',
-    centro_costo_id: '',
-    equipo_id: '',
-    vactor_contratado: false,
-    tareas: '',
-    observaciones: '',
-  })
-  const [presentes, setPresentes] = useState([]) // [{ personal_id, nombre, apellido, cuil }]
+  const [f, setF] = useState(() =>
+    editando
+      ? {
+          fecha: pi.fecha,
+          obrador: !!pi.obrador,
+          obra_id: pi.obra_id ? String(pi.obra_id) : '',
+          ubicacion: pi.obrador ? '' : pi.ubicacion || '',
+          cliente: pi.cliente || '',
+          centro_costo_id: pi.centro_costo_id ? String(pi.centro_costo_id) : '',
+          equipo_id: pi.equipo_id ? String(pi.equipo_id) : '',
+          vactor_contratado: !!pi.vactor_contratado,
+          tareas: pi.tareas || '',
+          observaciones: pi.observaciones || '',
+        }
+      : {
+          fecha: hoy(),
+          obrador: false,
+          obra_id: '',
+          ubicacion: '',
+          cliente: '',
+          centro_costo_id: '',
+          equipo_id: '',
+          vactor_contratado: false,
+          tareas: '',
+          observaciones: '',
+        },
+  )
+  const [presentes, setPresentes] = useState(() =>
+    editando ? inicial.personal.map((p) => ({ personal_id: p.personal_id, nombre: p.nombre, apellido: p.apellido, cuil: p.cuil })) : [],
+  ) // [{ personal_id, nombre, apellido, cuil }]
+  // Fotos ya cargadas (al editar) y las que se marcaron para borrar
+  const existentes = editando ? inicial.fotos : []
+  const [aBorrar, setABorrar] = useState([])
+  const existentesDe = (tipo) => existentes.filter((x) => x.tipo === tipo && !aBorrar.includes(x.id))
+  const marcarBorrar = (foto) => setABorrar((xs) => (xs.includes(foto.id) ? xs.filter((x) => x !== foto.id) : [...xs, foto.id]))
   const [extra, setExtra] = useState({ nombre: '', apellido: '', cuil: '' })
   const [archivos, setArchivos] = useState({ frente_trabajo: [], remito_vactor: [], planilla_perforacion: [], ats: [], croquis: [] })
-  const [gps, setGps] = useState({ estado: 'nada' }) // nada | buscando | ok | error
+  const [gps, setGps] = useState(() =>
+    editando && pi.gps_lat != null
+      ? { estado: 'ok', lat: pi.gps_lat, lng: pi.gps_lng, precision: pi.gps_precision, fecha: pi.gps_fecha }
+      : { estado: 'nada' },
+  ) // nada | buscando | ok | error
 
   async function tomarUbicacion() {
     setGps({ estado: 'buscando' })
@@ -391,7 +464,10 @@ function NuevoParte({ datos, usuario, onListo }) {
       cliente: '',
       centro_costo_id: si && misCentros?.length === 1 ? String(misCentros[0]) : '',
     }))
-    if (si) setArchivos((a) => ({ ...a, frente_trabajo: [] }))
+    if (si) {
+      setArchivos((a) => ({ ...a, frente_trabajo: [] }))
+      setABorrar((xs) => [...new Set([...xs, ...existentes.filter((x) => x.tipo === 'frente_trabajo').map((x) => x.id)])])
+    }
   }
   const centrosElegibles = centros.rows.filter((c) => deMisCentros(c.id))
 
@@ -454,19 +530,23 @@ function NuevoParte({ datos, usuario, onListo }) {
     setMsg(null)
     if (f.obrador && !f.centro_costo_id) return setMsg('Elegí el centro de costo del obrador.')
     if (!f.obrador && !f.obra_id) return setMsg('Elegí la obra (o tocá OBRADOR si el equipo no fue a ninguna obra).')
-    if (!f.obrador && !archivos.frente_trabajo.length) {
+    // Al editar un parte viejo que no tenía foto del frente, no se exige (salvo que pase de obrador a obra)
+    const exigeFrente = !editando || existentes.some((x) => x.tipo === 'frente_trabajo') || pi.obrador
+    if (!f.obrador && exigeFrente && !archivos.frente_trabajo.length && !existentesDe('frente_trabajo').length) {
       setMsg('Falta la foto del frente de trabajo: es obligatoria.')
       document.getElementById('foto-frente')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       return
     }
     if (gps.estado === 'buscando') return setMsg('Esperá a que termine de registrar la ubicación GPS.')
     if (
+      !editando &&
       !f.obrador &&
       gps.estado !== 'ok' &&
       !window.confirm('No se registró la ubicación GPS de la obra. El parte va a quedar marcado "Sin GPS". ¿Guardar igual?')
     )
       return
     if (!presentes.length && !window.confirm('El parte no tiene personal cargado. ¿Guardar igual?')) return
+    if (editando) return guardarEdicion()
     setEstado('Guardando parte…')
     const { data: parte, error } = await supabase
       .from('partes_diarios')
@@ -502,6 +582,66 @@ function NuevoParte({ datos, usuario, onListo }) {
       }
     }
 
+    const fallos = await subirNuevas(parte.id)
+    setEstado('Avisando a los administradores…')
+    await notificarEditores(parte.id)
+    setEstado(null)
+    if (fallos.length) window.alert(`El parte se guardó, pero no se pudieron subir: ${fallos.join(', ')}`)
+    onListo()
+  }
+
+  async function guardarEdicion() {
+    setEstado('Guardando cambios…')
+    const { error } = await supabase
+      .from('partes_diarios')
+      .update({
+        fecha: f.fecha,
+        obrador: f.obrador,
+        obra_id: f.obrador ? null : Number(f.obra_id),
+        ubicacion: f.obrador ? 'Obrador' : f.ubicacion.trim(),
+        cliente: f.obrador ? null : f.cliente || null,
+        centro_costo_id: f.centro_costo_id ? Number(f.centro_costo_id) : null,
+        equipo_id: f.equipo_id ? Number(f.equipo_id) : null,
+        vactor_contratado: f.vactor_contratado,
+        gps_lat: gps.estado === 'ok' ? gps.lat : null,
+        gps_lng: gps.estado === 'ok' ? gps.lng : null,
+        gps_precision: gps.estado === 'ok' ? gps.precision : null,
+        gps_fecha: gps.estado === 'ok' ? gps.fecha : null,
+        tareas: f.tareas || null,
+        observaciones: f.observaciones || null,
+      })
+      .eq('id', pi.id)
+    if (error) {
+      setEstado(null)
+      return setMsg(traducirError(error))
+    }
+    // Personal: se reemplaza por la lista actual
+    setEstado('Guardando personal…')
+    const { error: e1 } = await supabase.from('parte_personal').delete().eq('parte_id', pi.id)
+    if (!e1 && presentes.length) {
+      const { error: e2 } = await supabase.from('parte_personal').insert(presentes.map((p) => ({ ...p, parte_id: pi.id })))
+      if (e2) {
+        setEstado(null)
+        return setMsg('Se guardaron los datos, pero falló el personal: ' + e2.message)
+      }
+    } else if (e1) {
+      setEstado(null)
+      return setMsg('Se guardaron los datos, pero no se pudo actualizar el personal: ' + e1.message)
+    }
+    // Fotos marcadas para borrar
+    const borrar = existentes.filter((x) => aBorrar.includes(x.id))
+    if (borrar.length) {
+      setEstado('Borrando fotos…')
+      await supabase.from('parte_fotos').delete().in('id', borrar.map((x) => x.id))
+      await supabase.storage.from('fotos').remove(borrar.map((x) => x.path))
+    }
+    const fallos = await subirNuevas(pi.id)
+    setEstado(null)
+    if (fallos.length) window.alert(`Los cambios se guardaron, pero no se pudieron subir: ${fallos.join(', ')}`)
+    onListo()
+  }
+
+  async function subirNuevas(parteId) {
     const lista = Object.entries(archivos)
       .filter(([tipo]) => tipo !== 'remito_vactor' || f.vactor_contratado)
       .flatMap(([tipo, fs]) => fs.map((file) => ({ tipo, file })))
@@ -510,7 +650,7 @@ function NuevoParte({ datos, usuario, onListo }) {
       const { tipo, file } = lista[i]
       setEstado(`Subiendo fotos ${i + 1} de ${lista.length}…`)
       const { blob, ext } = await comprimirImagen(file, tipo === 'croquis' ? 2560 : 1600, tipo === 'croquis' ? 0.85 : 0.8)
-      const path = `partes/${parte.id}/${tipo}-${Date.now()}-${i}.${ext}`
+      const path = `partes/${parteId}/${tipo}-${Date.now()}-${i}.${ext}`
       const up = await supabase.storage
         .from('fotos')
         .upload(path, blob, { contentType: blob.type || (ext === 'pdf' ? 'application/pdf' : 'image/jpeg') })
@@ -518,19 +658,15 @@ function NuevoParte({ datos, usuario, onListo }) {
         fallos.push(file.name)
         continue
       }
-      await supabase.from('parte_fotos').insert({ parte_id: parte.id, tipo, path })
+      await supabase.from('parte_fotos').insert({ parte_id: parteId, tipo, path })
     }
-    setEstado('Avisando a los administradores…')
-    await notificarEditores(parte.id)
-    setEstado(null)
-    if (fallos.length) window.alert(`El parte se guardó, pero no se pudieron subir: ${fallos.join(', ')}`)
-    onListo()
+    return fallos
   }
 
   return (
     <form className="card" onSubmit={guardar}>
       <div className="card-head">
-        <h3>Nuevo parte diario</h3>
+        <h3>{editando ? `Editar parte diario · ${fmtFecha(pi.fecha)}` : 'Nuevo parte diario'}</h3>
         <button type="button" className="btn ghost" onClick={onListo}>
           ← Volver
         </button>
@@ -724,10 +860,12 @@ function NuevoParte({ datos, usuario, onListo }) {
       {!f.obrador && (
         <>
       <h4>Foto del frente de trabajo *</h4>
-      <div id="foto-frente" className={`frente ${archivos.frente_trabajo.length ? 'ok' : ''}`}>
+      <div id="foto-frente" className={`frente ${archivos.frente_trabajo.length || existentesDe('frente_trabajo').length ? 'ok' : ''}`}>
         <SelectorFotos
           label="Frente de trabajo"
           camara
+          existentes={existentesDe('frente_trabajo')}
+          onQuitarExistente={marcarBorrar}
           files={archivos.frente_trabajo}
           onChange={(fs) => {
             setArchivos((a) => ({ ...a, frente_trabajo: fs }))
@@ -775,6 +913,8 @@ function NuevoParte({ datos, usuario, onListo }) {
               key={tipo}
               label={label}
               files={archivos[tipo]}
+              existentes={existentesDe(tipo)}
+              onQuitarExistente={marcarBorrar}
               onChange={(fs) => setArchivos((a) => ({ ...a, [tipo]: fs }))}
               accept={tipo === 'croquis' ? 'image/*,application/pdf,.pdf' : undefined}
               ayuda={tipo === 'croquis' ? 'Foto, imagen o PDF del croquis' : undefined}
@@ -797,14 +937,14 @@ function NuevoParte({ datos, usuario, onListo }) {
       {msg && <p className="error">{msg}</p>}
       <div className="form-actions sticky">
         <button className="btn primary big" disabled={!!estado}>
-          {estado || 'Guardar parte diario'}
+          {estado || (editando ? 'Guardar cambios' : 'Guardar parte diario')}
         </button>
       </div>
     </form>
   )
 }
 
-function SelectorFotos({ label, files, onChange, camara, accept = 'image/*', ayuda }) {
+function SelectorFotos({ label, files, onChange, camara, accept = 'image/*', ayuda, existentes = [], onQuitarExistente }) {
   const previews = useMemo(() => files.map((f) => URL.createObjectURL(f)), [files])
   const esPdf = (f) => f.type === 'application/pdf' || /\.pdf$/i.test(f.name)
   useEffect(() => () => previews.forEach((u) => URL.revokeObjectURL(u)), [previews])
@@ -844,8 +984,20 @@ function SelectorFotos({ label, files, onChange, camara, accept = 'image/*', ayu
           </label>
         </div>
       </div>
+      {existentes.length > 0 && (
+        <div className="thumbs">
+          {existentes.map((x) => (
+            <div key={x.id} className="thumb ya-cargada" title="Ya cargada">
+              {/\.pdf$/i.test(x.path) ? <span className="thumb-pdf">PDF</span> : <img src={x.url} alt="" loading="lazy" />}
+              <button type="button" title="Quitar" onClick={() => onQuitarExistente?.(x)}>
+                ×
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
       {files.length === 0 ? (
-        <p className="muted small">{ayuda || 'Sin fotos'}</p>
+        !existentes.length && <p className="muted small">{ayuda || 'Sin fotos'}</p>
       ) : (
         <div className="thumbs">
           {previews.map((u, i) => (
@@ -864,7 +1016,8 @@ function SelectorFotos({ label, files, onChange, camara, accept = 'image/*', ayu
 
 /* ---------------------------------------------------------------- Ver */
 
-function VerParte({ id, datos, onVolver }) {
+function VerParte({ id, datos, onVolver, onEditar }) {
+  const { puedeCargarPartes } = usePermisos()
   const [parte, setParte] = useState(null)
   const [gente, setGente] = useState([])
   const [fotos, setFotos] = useState([])
@@ -898,10 +1051,23 @@ function VerParte({ id, datos, onVolver }) {
     <section className="card">
       <div className="card-head">
         <h3>Parte diario · {fmtFecha(parte.fecha)}</h3>
-        <button className="btn ghost" onClick={onVolver}>
-          ← Volver
-        </button>
+        <div className="row-gap">
+          {puedeCargarPartes && onEditar && (
+            <button className="btn" onClick={onEditar}>
+              ✏️ Editar
+            </button>
+          )}
+          <button className="btn ghost" onClick={onVolver}>
+            ← Volver
+          </button>
+        </div>
       </div>
+      {parte.editado_at && (
+        <p className="muted small editado-info">
+          Editado el {new Date(parte.editado_at).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })}
+          {parte.editado_nombre ? ` por ${parte.editado_nombre}` : ''}
+        </p>
+      )}
       <Revision
         parte={parte}
         obra={obra}
