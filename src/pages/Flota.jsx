@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import Vehiculos from './Vehiculos'
 import Mantenimiento from './Mantenimiento'
+import ChecklistMaquinas from './ChecklistMaquinas'
 
 const leer = (k, def) => {
   try {
@@ -20,6 +21,8 @@ const guardar = (k, v) => {
 export default function Flota({ usuario }) {
   const [cat, setCat] = useState(() => leer('flota-cat', 'vehiculos'))
   const [sub, setSub] = useState(() => leer('flota-sub', 'checklist'))
+  const [subMaq, setSubMaq] = useState(() => leer('flota-sub-maq', 'checklist'))
+  const elegirSubMaq = (v) => (setSubMaq(v), guardar('flota-sub-maq', v))
   const elegirCat = (v) => (setCat(v), guardar('flota-cat', v))
   const elegirSub = (v) => (setSub(v), guardar('flota-sub', v))
 
@@ -51,7 +54,21 @@ export default function Flota({ usuario }) {
           )}
         </>
       ) : (
-        <Mantenimiento key="maquina" categoria="maquina" usuario={usuario} />
+        <>
+          <div className="subtabs">
+            <button className={subMaq === 'checklist' ? 'active' : ''} onClick={() => elegirSubMaq('checklist')}>
+              Check list
+            </button>
+            <button className={subMaq === 'mantenimiento' ? 'active' : ''} onClick={() => elegirSubMaq('mantenimiento')}>
+              Mantenimiento
+            </button>
+          </div>
+          {subMaq === 'checklist' ? (
+            <ChecklistMaquinas usuario={usuario} />
+          ) : (
+            <Mantenimiento key="maquina" categoria="maquina" usuario={usuario} />
+          )}
+        </>
       )}
     </div>
   )

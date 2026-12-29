@@ -630,3 +630,24 @@ select.anulado, input.anulado { background: repeating-linear-gradient(135deg, #f
 .donde-dato { font-size: 13px; }
 .donde-dato > span { font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: .4px; color: var(--muted); margin-right: 4px; }
 .donde-card { grid-template-rows: auto; }
+
+/* ---------- Check list & stop work de máquinas ---------- */
+.cm-lista { display: grid; gap: 14px; margin: 14px 0; }
+.cm-seccion h4 { margin: 0 0 6px; }
+.cm-preg { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 12px; align-items: center; padding: 10px 12px; border: 1px solid var(--borde); border-radius: 10px; background: #fff; margin-bottom: 6px; }
+.cm-preg.sin { border-style: dashed; }
+.cm-preg.alerta.stop { border-color: #e5a29b; background: #fdf1ef; }
+.cm-preg.alerta.corregir { border-color: #f0cf55; background: #fffbea; }
+.cm-texto { font-weight: 600; }
+.cm-sino button { min-width: 64px; font-weight: 800; }
+.cm-accion { grid-column: 1 / -1; font-size: 13px; font-weight: 700; color: #8a2a1f; }
+.cm-preg.corregir .cm-accion { color: #7a5600; }
+.cm-arranque { border: 2px solid var(--azul); border-radius: 10px; padding: 10px 14px; text-align: center; font-weight: 700; background: var(--celeste-claro); }
+.cm-arranque.bloqueado { border-color: #c0392b; background: #fdecea; color: #8a2a1f; }
+.cm-final { border-radius: 12px; padding: 14px 16px; display: grid; gap: 4px; text-align: center; margin: 6px 0 14px; font-size: 15px; }
+.cm-final.ok { background: #e3f5ea; border: 2px solid #2f9e5b; color: #1f6e3f; }
+.cm-final.stop { background: #fdecea; border: 2px solid #c0392b; color: #8a2a1f; }
+.cm-final.pend { background: #f3f5f8; border: 2px dashed var(--borde); color: var(--muted); }
+.cm-final span { font-size: 13px; }
+.cm-lista.ver .cm-preg { grid-template-columns: minmax(0, 1fr) auto; }
+.pill.pendiente { background: #fff7e0; color: #8a5a00; }
